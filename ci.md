@@ -52,7 +52,7 @@ gh api "repos/OWNER/REPO/actions/workflows/release.yml/runs?head_sha=$SHA" \
   --jq '.workflow_runs[] | select(.triggering_actor.login == "github-actions[bot]") | [.id, .head_branch, .status] | @tsv'
 ```
 
-The Mind-suite repos carry `tools/gh-bot.sh` (CoreMind canon) for this: `run` finds a preflight's bot run, `release <tag>`
+The Mind-suite repos carry `tools/gh-bot.sh` (suite canon, MindSuite tools/shared-files.json) for this: `run` finds a preflight's bot run, `release <tag>`
 follows a release until it is published or no run is left, and `last-release` gives the lane's start-of-run warning.
 New pipelines start from the [make-deployment](skills/make-deployment/SKILL.md) templates, which already follow this
 contract.
