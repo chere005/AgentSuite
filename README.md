@@ -23,7 +23,7 @@ python3 tools/install.py hook ~/.claude      # reply-length hook (AGENTSUITE_BRE
 python3 -B tools/check.py                        # offline checks: skills, links, bootstrap lint, unit tests
 python3 -B tools/check-agent-baselines.py <dir>  # every AGENTS.md under <dir> references the baseline; --write repairs
 python3 tools/check-workflows.py <repo>          # quiet-CI contract
-python3 tools/todo list <Repo>                   # TaskMind tickets; add/done propose, status moves existing ones
+python3 tools/todo list <Repo>                   # TaskMind tickets (read; add/done only when Sean asks for that ticket change)
 ```
 
 `tools/todo` reads `TODO_TOKEN` or `~/.config/seancheren/todo-token`. `python3 -B tools/check.py` must pass before a push.
