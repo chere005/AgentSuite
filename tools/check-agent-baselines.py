@@ -16,7 +16,7 @@ BLOCK = "\n".join([
     IMPORT,
     END,
 ])
-EXCLUDED = {".git", "node_modules", "dist", "build", "vendor", "__pycache__", ".next", ".codex", "vendor-sources"}
+EXCLUDED = {".git", "node_modules", "dist", "build", "vendor", "__pycache__", ".next", ".codex", ".claude", "vendor-sources"}
 
 
 def instruction_files(root, baseline):
@@ -24,7 +24,7 @@ def instruction_files(root, baseline):
     if (root / "AGENTS.md").resolve() != baseline.resolve():
         found.add(root / "AGENTS.md")
     for directory, children, files in os.walk(root, followlinks=False):
-        # Skill AGENTS files are upstream material, not project instructions.
+        # Skill AGENTS files are upstream material, and .claude/worktrees are other sessions' checkouts.
         children[:] = sorted(name for name in children if name not in EXCLUDED and name != "skills"
                              and not (Path(directory) / name).is_symlink())
         if "AGENTS.md" in files:

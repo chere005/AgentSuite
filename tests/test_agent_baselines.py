@@ -36,7 +36,8 @@ class BaselineTests(unittest.TestCase):
             baseline.parent.mkdir()
             baseline.write_text("Shared rules\n")
             for relative in ["AgentSuite/skills/vendor/AGENTS.md", "App/.agents/skills/vendor/AGENTS.md",
-                             "App/node_modules/dependency/AGENTS.md", "App/.agentteam/vendor-sources/upstream/AGENTS.md"]:
+                             "App/node_modules/dependency/AGENTS.md", "App/.agentteam/vendor-sources/upstream/AGENTS.md",
+                             "App/.claude/worktrees/session/AGENTS.md"]:
                 path = root / relative
                 path.parent.mkdir(parents=True)
                 path.write_text("Upstream instructions\n")
