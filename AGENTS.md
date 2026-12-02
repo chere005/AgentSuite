@@ -15,6 +15,7 @@ Shared baseline for Sean's repositories. A project's own `AGENTS.md` adds local 
 - Focused checks while building; the full suite once, after all requested changes.
 - Tests use disposable fixtures and stub network, SSH and deploys; no test reaches production.
 - Look at every touched screen in dark and light, with real and long data, before shipping.
+- Every app carries its full icon set (rounded desktop, opaque iOS 1024, Android adaptive layers inside the safe zone, favicon and web icons), generated from its one SVG mark, even for platforms it does not ship on yet.
 - One heavy build or desktop/device test run at a time, under the repo's heavy lock; desktop tests never take over the screen. Don't kill processes you didn't start.
 - Commit freely on your own work branch; merging to `main`, pushing and releasing need `dtp`/`tdtp` or Sean's word. Remove a merged branch and its worktree. At a stop, commit a WIP branch and note it in dev-notes.
 - On the Windows PC, follow `dev-notes/handoffs/windows-convergence.md`: push `windows/<topic>` branches, never `main`; the Mac folds them in and releases.
