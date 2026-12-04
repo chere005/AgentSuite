@@ -7,11 +7,17 @@ import re
 import sys
 
 
-def last_message(event):
-    # Stop can arrive before the current response is flushed to the transcript.
-    if isinstance(event.get("last_assistant_message"), str):
-        return event["last_assistant_message"]
-    last = ""
+EXPLANATION_REQUEST = re.compile(
+    r"(?:^|[.!?][ \t]+)[ \t]*(?:"
+    r"(?:(?:can|could|would|will) you\s+)?(?:please\s+)?"
+    r"(?:explain|walk me through|tell me (?:why|how))\b"
+    r"|(?:why|how)\b"
+    r"|what(?:['’]s|\s+(?:is|are|was|were|do|does|did|happened|changed))\b"
+    r")", re.IGNORECASE | re.MULTILINE)
+
+
+def transcript_messages(event):
+    last = {"assistant": "", "user": ""}
     try:
         with Path(event["transcript_path"]).open(encoding="utf-8", errors="replace") as stream:
             for line in stream:
@@ -19,14 +25,21 @@ def last_message(event):
                     record = json.loads(line)
                 except ValueError:
                     continue
-                if not isinstance(record, dict) or record.get("type") != "assistant":
+                if not isinstance(record, dict) or record.get("isMeta") or record.get("isSidechain"):
                     continue
-                content = record.get("message", {}).get("content", "")
+                role, message = record.get("type"), record.get("message")
+                if role not in ("assistant", "user") or not isinstance(message, dict):
+                    continue
+                content = message.get("content", "")
                 if isinstance(content, list):
-                    content = " ".join(block.get("text", "") for block in content
-                        if isinstance(block, dict) and block.get("type") == "text")
+                    blocks = [block for block in content if isinstance(block, dict)]
+                    # Claude also records tool results as user messages.
+                    if role == "user" and any(block.get("type") == "tool_result" for block in blocks):
+                        continue
+                    content = "\n".join(block["text"] for block in blocks
+                        if block.get("type") == "text" and isinstance(block.get("text"), str))
                 if isinstance(content, str) and content.strip():
-                    last = content
+                    last[role] = content
     except (OSError, KeyError, TypeError):
         pass
     return last
@@ -59,10 +72,20 @@ def main():
         event = json.load(sys.stdin)
         if not isinstance(event, dict) or event.get("stop_hook_active"):
             return
-        lines = prose_lines(last_message(event))
+        # Stop can arrive before the current response is flushed to the transcript.
+        current = event.get("last_assistant_message")
+        transcript = None
+        if not isinstance(current, str):
+            transcript = transcript_messages(event)
+            current = transcript["assistant"]
+        lines = prose_lines(current)
     except (ValueError, TypeError, AttributeError):
         return
     if len(lines) <= 6 and len("\n".join(lines)) <= 700:
+        return
+    if transcript is None:
+        transcript = transcript_messages(event)
+    if EXPLANATION_REQUEST.search("\n".join(prose_lines(transcript["user"]))):
         return
     reason = "Keep the reply concise. Retain requested detail, blockers, and material verification limits."
     result = {"decision": "block", "reason": reason} if mode == "block" else {"systemMessage": reason}
