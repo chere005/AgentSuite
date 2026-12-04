@@ -12,7 +12,7 @@ Shared baseline for Sean's repositories. A project's own `AGENTS.md` adds local 
 
 - Check Git status first. Preserve other sessions' work, branches and untracked files; never stash, reset or rebase them. Use your own worktree when work could overlap. Stage explicit paths. To update, prefer a fast-forward and check status afterwards; push local merges before any `pull --rebase`.
 - Put behavior in the existing shared layer, with a regression test where it is warranted.
-- Focused checks while building; the full suite once, after all requested changes.
+- Use focused checks during feature work and verify app changes with the project's local development build when available.
 - Tests use disposable fixtures and stub network, SSH and deploys; no test reaches production.
 - Look at every touched screen in dark and light, with real and long data, before shipping.
 - Every app carries its full icon set (rounded desktop, opaque iOS 1024, Android adaptive layers inside the safe zone, favicon and web icons), generated from its one SVG mark, even for platforms it does not ship on yet.
@@ -26,8 +26,9 @@ Shared baseline for Sean's repositories. A project's own `AGENTS.md` adds local 
 
 - **`dtp`** = deploy, tag, push. **`tdtp`** = test (full suite first), deploy, tag, push. Same meaning in every repo, worktree and agent; never ask what they mean.
 - Either one authorizes that project's whole release: commits, merges, version bump, deploy, tag, push, publication and install on Sean's machine. Not another project's release; never discard others' work.
-- Done means the updated app is installed on Sean's machine. If a step is blocked, finish the rest and name the failed step.
-- In a live project, ship each asked-for change with its lane without asking first, one change per lane run.
+- Ship the requested changes together in one lane run per project when Sean authorizes a release.
+- Run the full suite once on the completed batch when the release request or project preflight requires it.
+- A release is complete when the updated app is installed on Sean's machine. If a step is blocked, finish the rest and name the failed step.
 - Use the project's own lane; with none, its documented build and release procedure.
 - Every release bumps the minor version (x.Y.0) unless Sean says otherwise.
 - macOS artifacts are Apple Silicon only; Windows and Linux architectures are unchanged.
