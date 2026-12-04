@@ -19,7 +19,7 @@ python3 ~/GIT/AgentSuite/tools/check-workflows.py .   # exit 1 lists every viola
 git config core.hooksPath ../AgentSuite/githooks      # once per checkout: pre-push runs the check
 ```
 
-It reads `.github/workflows/*.yml` (PyYAML or Ruby's YAML) and flags `gh run rerun` and `gh run cancel` in tracked scripts. A repo with its own hooks calls the checker from them.
+The checker reads `.github/workflows/*.yml` (PyYAML or Ruby's YAML) and flags `gh run rerun` and `gh run cancel` in tracked scripts. The command above checks the working copy. The shared pre-push hook checks each outgoing branch or tag at the commit Git will push, then passes Git's input to the checkout's own pre-push hook if present.
 
 ## Finding the bot's run
 

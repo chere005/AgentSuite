@@ -2,6 +2,7 @@
 """Check a repo's GitHub Actions workflows against the quiet-CI contract (AgentSuite/ci.md).
 
     python3 tools/check-workflows.py [REPO_DIR ...]      default: the current directory
+    python3 tools/check-workflows.py --push REPO_DIR     read outgoing refs from Git's pre-push input
 
 GitHub mails a run's outcome to whoever triggered it. The contract keeps every run a person (or a person's agent)
 triggers down to one tiny `handoff` job that re-dispatches the workflow as the repository's bot (GITHUB_TOKEN); the
@@ -11,25 +12,29 @@ read job results; GitHub has nothing to mail about.
 Exit 0 = every workflow complies, 1 = violations (listed), 2 = could not check (no YAML parser, unreadable file).
 Needs PyYAML, or Ruby's bundled YAML (macOS ships it). Python 3.8+.
 """
+import argparse
 import json
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import re
 import shutil
 import subprocess
 import sys
+import tempfile
 
 BOT = "github-actions[bot]"
 BOT_RUN = re.compile(r"github\.triggering_actor\s*==\s*'github-actions\[bot\]'")
 HUMAN_RUN = re.compile(r"github\.triggering_actor\s*!=\s*'github-actions\[bot\]'")
-STATUS_FN = re.compile(r"\b(always|failure|cancelled)\(\)")
+SUCCESS = re.compile(r"success\s*\(\s*\)", re.IGNORECASE)
+STATUS_FN = re.compile(r"\b(always|failure|cancelled|success)\s*\(\s*\)", re.IGNORECASE)
+QUOTED = re.compile(r"'(?:[^']|'')*'")
+CONDITION_TOKEN = re.compile(QUOTED.pattern + r"|&&|\|\||[()\[\]]")
 ALLOWED_TRIGGERS = {"push", "workflow_dispatch", "workflow_call"}
 SCRIPT_SUFFIXES = {".sh", ".mjs", ".js", ".cjs", ".ts", ".py", ".ps1", ""}
 SKIP_DIRS = {".git", "node_modules", ".github", "dist", "build", "target", ".agents", ".claude", "vendor",
              "tests", "test", "e2e", "__tests__"}
 
 
-def load_yaml(path):
-    text = path.read_text(encoding="utf-8")
+def load_yaml(text):
     try:
         import yaml  # type: ignore
     except ImportError:
@@ -74,11 +79,48 @@ def triggers(doc):
     return set()
 
 
-def check_workflow(path):
+def requires_condition(condition, guard):
+    """Recognize an exact guard or one required by a conjunction, ignoring quoted operators."""
+    condition = condition.strip()
+    if condition.startswith("${{") and condition.endswith("}}"):
+        condition = condition[3:-2].strip()
+    if guard.fullmatch(condition):
+        return True
+
+    depth = 0
+    wrapped = condition.startswith("(")
+    start = 0
+    terms = []
+    for match in CONDITION_TOKEN.finditer(condition):
+        token = match.group()
+        if token in ("(", "["):
+            depth += 1
+        elif token in (")", "]"):
+            depth -= 1
+            if depth < 0:
+                return False
+            if depth == 0 and match.end() < len(condition):
+                wrapped = False
+        elif depth == 0 and token == "||":
+            return False
+        elif depth == 0 and token == "&&":
+            terms.append(condition[start:match.start()])
+            start = match.end()
+
+    if depth:
+        return False
+    if wrapped and condition.endswith(")"):
+        return requires_condition(condition[1:-1], guard)
+    return bool(terms) and any(requires_condition(term, guard) for term in (*terms, condition[start:]))
+
+
+def check_workflow(path, text=None):
     errors = []
     say = lambda msg: errors.append(f"{path}: {msg}")
     try:
-        doc = load_yaml(path)
+        if text is None:
+            text = path.read_text(encoding="utf-8")
+        doc = load_yaml(text)
     except RuntimeError:
         raise
     except Exception as exc:  # a file GitHub cannot parse fails its run on push, and mails
@@ -124,7 +166,7 @@ def check_workflow(path):
             say("has no `handoff` job (a person-triggered run must only hand the work to the bot; see AgentSuite/ci.md)")
         else:
             cond = str(handoff.get("if", ""))
-            if not HUMAN_RUN.search(cond):
+            if not requires_condition(cond, HUMAN_RUN):
                 say(f"job handoff: if must be github.triggering_actor != '{BOT}' (it is: {cond or 'unset'})")
             if handoff.get("needs"):
                 say("job handoff: must not need other jobs")
@@ -138,6 +180,8 @@ def check_workflow(path):
             if "gh workflow run" not in json.dumps(steps):
                 say("job handoff: no step runs `gh workflow run` - it hands nothing off")
 
+    bot_only = set()
+    gated_by_needs = {}
     for name, job in jobs.items():
         if not isinstance(job, dict):
             say(f"job {name}: not a mapping")
@@ -152,24 +196,60 @@ def check_workflow(path):
         if name == "handoff" or callable_only:
             continue
         cond = str(job.get("if", ""))
-        needs = job.get("needs")
-        if BOT_RUN.search(cond):
+        if requires_condition(cond, BOT_RUN):
+            bot_only.add(name)
             continue
+        needs = job.get("needs")
+        if isinstance(needs, str):
+            needs = [needs]
+        elif not isinstance(needs, list):
+            needs = []
+        needs = {need for need in needs if isinstance(need, str) and need}
+        status = STATUS_FN.search(QUOTED.sub("''", cond))
         if not needs:
             say(where + f"must run only in the bot's run: add `if: github.triggering_actor == '{BOT}'`")
-        elif STATUS_FN.search(cond):
-            say(where + f"uses {STATUS_FN.search(cond).group(0)}, which runs it even when what it needs was skipped "
+        elif status and not requires_condition(cond, SUCCESS):
+            say(where + f"uses {status.group(0)}, which can run it even when what it needs was skipped "
                 f"(a person's run): add `github.triggering_actor == '{BOT}' &&` to its if")
+        else:
+            gated_by_needs[name] = needs
 
-    text = path.read_text(encoding="utf-8")
+    # The default success check skips a job if any dependency was skipped in a person's run.
+    while True:
+        inherited = {name for name, needs in gated_by_needs.items() if needs & bot_only}
+        if inherited <= bot_only:
+            break
+        bot_only.update(inherited)
+    for name in gated_by_needs:
+        if name not in bot_only:
+            say(f"job {name}: must run only in the bot's run: add `if: github.triggering_actor == '{BOT}'` or need a bot-only job")
+
     if re.search(r"uses:\s*['\"]?actions/(upload|download)-artifact", text):
         say("uses actions/upload-artifact or download-artifact: the account's artifact quota fills and then every run "
             "fails; attach to the release or write the run summary instead")
     return errors
 
 
-def check_scripts(root):
+def script_path(path):
+    return (path.suffix in SCRIPT_SUFFIXES and path.name != "check-workflows.py"
+            and not any(part in SKIP_DIRS for part in path.parts[:-1])
+            and bool(path.suffix or path.as_posix().startswith(("tools/", "scripts/", "bin/", ".githooks/"))))
+
+
+def check_script(path, text):
     """`gh run rerun` re-runs as the person (the bot-only jobs then skip); `gh run cancel` makes a cancelled run."""
+    errors = []
+    for n, line in enumerate(text.splitlines(), 1):
+        if re.search(r"\bgh\s+run\s+rerun\b", line):
+            errors.append(f"{path}:{n}: `gh run rerun` runs as you, so the bot-only jobs skip: re-dispatch instead "
+                          "(gh workflow run <file> --ref <ref> -f ...; its handoff job passes it to the bot)")
+        if re.search(r"\bgh\s+run\s+cancel\b", line):
+            errors.append(f"{path}:{n}: `gh run cancel` makes a cancelled run, and GitHub mails cancelled runs like "
+                          "failed ones: let the bot's run finish (its jobs are continue-on-error)")
+    return errors
+
+
+def check_scripts(root):
     errors = []
     try:
         listed = subprocess.run(["git", "-C", str(root), "ls-files", "-z"], capture_output=True, text=True, check=True)
@@ -178,23 +258,13 @@ def check_scripts(root):
         files = [p for p in root.rglob("*") if p.is_file()]
     for path in files:
         rel = path.relative_to(root)
-        if any(part in SKIP_DIRS for part in rel.parts[:-1]) or path.suffix not in SCRIPT_SUFFIXES:
-            continue
-        if path.suffix == "" and not rel.as_posix().startswith(("tools/", "scripts/", "bin/", ".githooks/")):
-            continue
-        if rel.name == "check-workflows.py":
+        if not script_path(rel):
             continue
         try:
             text = path.read_text(encoding="utf-8")
         except (UnicodeDecodeError, OSError):
             continue
-        for n, line in enumerate(text.splitlines(), 1):
-            if re.search(r"\bgh\s+run\s+rerun\b", line):
-                errors.append(f"{rel.as_posix()}:{n}: `gh run rerun` runs as you, so the bot-only jobs skip: re-dispatch instead "
-                              "(gh workflow run <file> --ref <ref> -f ...; its handoff job passes it to the bot)")
-            if re.search(r"\bgh\s+run\s+cancel\b", line):
-                errors.append(f"{rel.as_posix()}:{n}: `gh run cancel` makes a cancelled run, and GitHub mails cancelled runs like "
-                              "failed ones: let the bot's run finish (its jobs are continue-on-error)")
+        errors += check_script(rel.as_posix(), text)
     return errors
 
 
@@ -211,16 +281,94 @@ def check_repo(root):
     return errors, len(flows)
 
 
+def outgoing_refs(lines):
+    """A pre-push line is local-ref local-sha remote-ref remote-sha. Deletions have no incoming tree."""
+    refs = {}
+    for line in lines:
+        fields = line.split()
+        if len(fields) != 4 or not re.fullmatch(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", fields[1]):
+            raise RuntimeError("invalid pre-push input")
+        _, sha, destination, _ = fields
+        if sha.strip("0"):
+            refs.setdefault(sha, []).append(destination)
+    return refs
+
+
+def check_snapshot(root, sha):
+    """Check the actual pushed Git blobs without consulting the index or working files."""
+    git = ["git", "--no-replace-objects", "-C", str(root)]
+    try:
+        tree = subprocess.run(git + ["ls-tree", "-rz", sha], check=True, capture_output=True).stdout
+    except subprocess.CalledProcessError as exc:
+        raise RuntimeError(f"could not list the tree for {sha}: {exc.stderr.decode(errors='replace').strip()}") from exc
+
+    files = []
+    for entry in tree.split(b"\0"):
+        if not entry:
+            continue
+        header, name = entry.split(b"\t", 1)
+        _, kind, oid = header.split()
+        path = PurePosixPath(name.decode("utf-8", errors="surrogateescape"))
+        workflow = path.parent == PurePosixPath(".github/workflows") and path.match("*.y*ml")
+        if kind == b"blob" and (workflow or script_path(path)):
+            files.append((path, oid, workflow))
+
+    errors = []
+    count = 0
+    if not files:
+        return errors, count
+    # Batch blob reads in one Git process. A file supplies its input so the pipe cannot block while sending the IDs.
+    with tempfile.TemporaryFile() as requests:
+        requests.writelines(oid + b"\n" for _, oid, _ in files)
+        requests.seek(0)
+        with subprocess.Popen(git + ["cat-file", "--batch"], stdin=requests, stdout=subprocess.PIPE) as blobs:
+            for path, oid, workflow in files:
+                header = blobs.stdout.readline().split()
+                if len(header) != 3 or header[:2] != [oid, b"blob"] or not header[2].isdigit():
+                    raise RuntimeError(f"could not read {path} from {sha}")
+                size = int(header[2])
+                content = blobs.stdout.read(size)
+                if len(content) != size or blobs.stdout.read(1) != b"\n":
+                    raise RuntimeError(f"incomplete Git blob for {path} from {sha}")
+                count += int(workflow)
+                try:
+                    text = content.decode("utf-8")
+                except UnicodeDecodeError:
+                    if workflow:
+                        errors.append(f"{path}: is not valid UTF-8")
+                    continue
+                errors += check_workflow(path, text) if workflow else check_script(path, text)
+            if blobs.wait():
+                raise RuntimeError(f"could not read the tree for {sha}")
+    return errors, count
+
+
 def main(argv):
-    roots = argv or ["."]
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--push", action="store_true", help="check the refs from pre-push standard input")
+    parser.add_argument("repos", nargs="*", default=["."])
+    args = parser.parse_args(argv)
+    try:
+        if args.push:
+            if len(args.repos) != 1:
+                parser.error("--push requires one repository")
+            targets = [(args.repos[0], sha, ", ".join(destinations)) for sha, destinations in outgoing_refs(sys.stdin).items()]
+        else:
+            targets = [(root, None, None) for root in args.repos]
+    except RuntimeError as exc:
+        print(f"check-workflows: {exc}", file=sys.stderr)
+        return 2
+
     failed = False
-    for root in roots:
-        try:
-            errors, count = check_repo(root)
-        except RuntimeError as exc:
-            print(f"check-workflows: {exc}", file=sys.stderr)
-            return 2
+    for root, sha, destination in targets:
         name = Path(root).resolve().name
+        if sha:
+            name += f" ({destination} at {sha[:12]})"
+        try:
+            errors, count = check_snapshot(root, sha) if sha else check_repo(root)
+        except (RuntimeError, OSError) as exc:
+            print(f"check-workflows: {name}: {exc}", file=sys.stderr)
+            return 2
         if errors:
             failed = True
             print(f"check-workflows: {name}: {len(errors)} problem(s) - see AgentSuite/ci.md")

@@ -40,13 +40,13 @@ Shared baseline for Sean's repositories. A project's own `AGENTS.md` adds local 
 
 ## CI and servers
 
-- Quiet CI ([ci.md](ci.md)): a person's run only hands off to github-actions[bot]; every job is `continue-on-error: true`; never `cancel-in-progress: true`, `schedule`, `pull_request` or `gh run rerun` (re-dispatch instead). `python3 tools/check-workflows.py <repo>` enforces it; set `git config core.hooksPath ../AgentSuite/githooks` in checkouts with workflows.
+- Follow the [quiet CI contract](ci.md) and configure its pre-push workflow checker in every checkout with workflows.
 - Push `main` or a tag only after the repo's preflight passes; never push to see what CI says; never bypass the pre-push hook without saying why in the commit.
 - Change servers only through the repo's ops tool (such as `tools/server-config.sh`): complete replacement validated locally and on the host, atomic swap, verify what is served. Pass secrets as data.
 
 ## Tickets
 
-- TaskMind holds user outcomes; technical detail goes in dev-notes under that outcome.
+- TaskMind holds user outcomes.
 - Never add, close or change TaskMind tickets or proposals as part of other work; only a ticket change Sean asks for in the conversation, via `tools/todo` proposals. Leave Deferred items alone.
 
 ## This file

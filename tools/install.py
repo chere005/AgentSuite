@@ -7,12 +7,13 @@ import os
 from pathlib import Path
 import shlex
 import stat
+import subprocess
 import sys
 import tempfile
 
+from agent_baseline import claude_reference, referenced, shared_baseline
+
 SOURCE = Path(__file__).resolve().parents[1]
-BEGIN = "<!-- AgentSuite:begin -->"
-END = "<!-- AgentSuite:end -->"
 
 
 def digest(data):
@@ -33,38 +34,28 @@ def atomic_write(path, data):
             os.unlink(name)
 
 
-def managed_text(text, body):
-    if text.count(BEGIN) != text.count(END) or text.count(BEGIN) > 1:
-        raise ValueError("AGENTS.md has incomplete or duplicate AgentSuite markers")
-    block = BEGIN + "\n" + body.rstrip() + "\n" + END
-    if BEGIN in text:
-        start, finish = text.index(BEGIN), text.index(END)
-        if finish < start:
-            raise ValueError("AGENTS.md has reversed AgentSuite markers")
-        return text[:start] + block + text[finish + len(END):]
-    return block + "\n\n" + text
-
-
 def repository_plan(target):
     target = target.resolve()
     source_root = SOURCE.resolve()
-    if target == source_root or source_root.is_relative_to(target):
+    baseline = shared_baseline(source_root)
+    if (source_root.is_relative_to(target) or baseline.is_relative_to(target)
+            or shared_baseline(target) == baseline):
         raise ValueError("Choose a consumer checkout, not AgentSuite or its parent")
+    if not baseline.is_file():
+        raise ValueError(f"Shared baseline is missing: {baseline}")
     manifest = target / ".agentsuite/install.json"
     previous = json.loads(manifest.read_text(encoding="utf-8")) if manifest.exists() else {}
     if not isinstance(previous, dict) or not isinstance(previous.get("files", {}), dict):
         raise ValueError("Invalid AgentSuite install manifest")
     agents = target / "AGENTS.md"
-    text = agents.read_text(encoding="utf-8") if agents.exists() else ""
-    # Migrate the old Claude-only sibling import to the shared managed block.
-    text = "".join(line for line in text.splitlines(keepends=True)
-        if not (line.strip().startswith("@") and
-            (target / line.strip()[1:]).resolve() == source_root / "AGENTS.md"))
-    plan = {agents: managed_text(text, (SOURCE / "AGENTS.md").read_text(encoding="utf-8")).encode()}
     claude = target / "CLAUDE.md"
+    for path in (agents, claude):
+        if path.is_symlink():
+            raise ValueError(f"Refusing to read or replace an instruction symlink: {path}")
+    text = agents.read_text(encoding="utf-8") if agents.exists() else ""
+    plan = {agents: referenced(text, target, baseline).encode()}
     text = claude.read_text(encoding="utf-8") if claude.exists() else ""
-    if "@AGENTS.md" not in [line.strip() for line in text.splitlines()]:
-        plan[claude] = ("@AGENTS.md\n\n" + text).encode()
+    plan[claude] = claude_reference(text, target, baseline).encode()
     owned = {}
     for source in sorted((SOURCE / "skills").rglob("*")):
         if not source.is_file() or source.name == "README.md" or "__pycache__" in source.parts:
@@ -147,7 +138,7 @@ def main():
     try:
         plan = repository_plan(args.path) if args.kind == "repo" else hook_plan(args.path)
         changes = apply(plan, check=args.check, dry_run=args.dry_run)
-    except (OSError, ValueError) as error:
+    except (OSError, ValueError, subprocess.CalledProcessError) as error:
         parser.exit(1, f"install: {error}\n")
     print(f"{'Would update' if args.dry_run else 'Checked' if args.check else 'Updated'} {len(changes)} files")
 

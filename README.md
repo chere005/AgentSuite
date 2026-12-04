@@ -15,13 +15,13 @@ python3 tools/install.py repo ../MindSuite   # --dry-run first, --check later
 python3 tools/install.py hook ~/.claude      # reply-length hook (AGENTSUITE_BREVITY_MODE=block|off)
 ```
 
-`repo` writes the reference block into the repo's `AGENTS.md`, adds `@AGENTS.md` to its `CLAUDE.md`, and copies the skills to `.agents/skills` and `.claude/skills`.
+`repo` writes the shared reference into `AGENTS.md`, replaces old installer-managed copies, and adds `@AGENTS.md` to `CLAUDE.md`. It preserves local instructions and copies the skills to `.agents/skills` and `.claude/skills`.
 
 ## Tools
 
 ```sh
-python3 -B tools/check.py                        # offline checks: skills, links, bootstrap lint, unit tests
-python3 -B tools/check-agent-baselines.py <dir>  # every AGENTS.md under <dir> references the baseline; --write repairs
+python3 -B tools/check.py                         # offline checks: guidance, skills, links, bootstrap, tests
+python3 -B tools/check-agent-baselines.py <repo>   # check this checkout's shared references; --write repairs
 python3 tools/check-workflows.py <repo>          # quiet-CI contract
 python3 tools/todo list <Repo>                   # TaskMind tickets (read; add/done only when Sean asks for that ticket change)
 ```

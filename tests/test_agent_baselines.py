@@ -1,11 +1,17 @@
 import importlib.util
 from pathlib import Path
+import subprocess
+import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
-SPEC = importlib.util.spec_from_file_location("agent_baselines", Path(__file__).parents[1] / "tools/check-agent-baselines.py")
-MODULE = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(MODULE)
+TOOLS = Path(__file__).resolve().parents[1] / "tools"
+SPEC = importlib.util.spec_from_file_location("check_agent_baselines", TOOLS / "check-agent-baselines.py")
+CHECKER = importlib.util.module_from_spec(SPEC)
+with patch.object(sys, "path", [str(TOOLS), *sys.path]):
+    SPEC.loader.exec_module(CHECKER)
+    from agent_baseline import BEGIN, END, LEGACY_BEGIN, LEGACY_END, reference_block, referenced, validate_guidance
 
 
 class BaselineTests(unittest.TestCase):
@@ -19,14 +25,14 @@ class BaselineTests(unittest.TestCase):
             for path in files:
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text("@../AgentSuite/AGENTS.md\n\n# Local rules\nKeep existing work.\n")
-            paths, changes = MODULE.check(root, baseline, write=True)
+            paths, changes = CHECKER.check(root, baseline, write=True)
             self.assertEqual(len(paths), 5)
             self.assertEqual(len(changes), 5)
             self.assertEqual(baseline.read_text(), "Shared rules\n")
             for path in files:
-                self.assertIn(MODULE.IMPORT, path.read_text())
+                self.assertTrue(path.read_text().startswith(reference_block(path.parent, baseline)))
                 self.assertTrue(path.read_text().endswith("# Local rules\nKeep existing work.\n"))
-            self.assertEqual(MODULE.check(root, baseline)[1], [])
+            self.assertEqual(CHECKER.check(root, baseline)[1], [])
             self.assertIn("@AGENTS.md", (root / "CLAUDE.md").read_text())
 
     def test_leaves_vendored_skills_and_dependency_files_untouched(self):
@@ -41,22 +47,22 @@ class BaselineTests(unittest.TestCase):
                 path = root / relative
                 path.parent.mkdir(parents=True)
                 path.write_text("Upstream instructions\n")
-            MODULE.check(root, baseline, write=True)
+            CHECKER.check(root, baseline, write=True)
             for path in root.rglob("AGENTS.md"):
                 if path not in [baseline, root / "AGENTS.md"]:
                     self.assertEqual(path.read_text(), "Upstream instructions\n")
 
     def test_rejects_broken_managed_markers(self):
-        for text in [MODULE.BEGIN, MODULE.END, MODULE.END + MODULE.BEGIN]:
-            with self.assertRaises(ValueError):
-                MODULE.referenced(text)
+        for text in [BEGIN, END, END + BEGIN, LEGACY_BEGIN, BEGIN + LEGACY_BEGIN + END + LEGACY_END]:
+            with self.subTest(text=text), self.assertRaises(ValueError):
+                referenced(text, Path("."), Path("AgentSuite/AGENTS.md"))
 
     def test_never_imports_the_baseline_into_itself(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             baseline = root / "AGENTS.md"
             baseline.write_text("Shared rules\n")
-            self.assertEqual(MODULE.check(root, baseline, write=True), ([], []))
+            self.assertEqual(CHECKER.check(root, baseline, write=True), ([], []))
             self.assertEqual(baseline.read_text(), "Shared rules\n")
 
     def test_repairs_claude_import_without_losing_claude_rules(self):
@@ -69,5 +75,45 @@ class BaselineTests(unittest.TestCase):
             project.mkdir()
             (project / "AGENTS.md").write_text("Local rules\n")
             (project / "CLAUDE.md").write_text("Existing Claude rules\n")
-            MODULE.check(root, baseline, write=True)
+            CHECKER.check(root, baseline, write=True)
             self.assertEqual((project / "CLAUDE.md").read_text(), "@AGENTS.md\n\nExisting Claude rules\n")
+
+    def test_checker_repairs_legacy_snapshot_without_touching_a_nested_checkout(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            home = Path(temporary)
+            baseline = home / "AgentSuite/AGENTS.md"
+            baseline.parent.mkdir()
+            baseline.write_text("Shared rule\n")
+            consumer = home / "consumer"
+            nested = consumer / "nested"
+            nested.mkdir(parents=True)
+            (consumer / ".git").mkdir()
+            (nested / ".git").write_text("gitdir: elsewhere\n")
+            (nested / "AGENTS.md").write_text("Other checkout rule\n")
+            instructions = consumer / "AGENTS.md"
+            block = reference_block(consumer, baseline)
+            instructions.write_text(f"{block}\n\n{LEGACY_BEGIN}\nStale copy\n{LEGACY_END}\n\nLocal rule\n")
+            self.assertIn(instructions, CHECKER.check(consumer, baseline)[1])
+            CHECKER.check(consumer, baseline, write=True)
+            self.assertEqual(instructions.read_text(), block + "\n\nLocal rule\n")
+            self.assertEqual((nested / "AGENTS.md").read_text(), "Other checkout rule\n")
+            self.assertEqual(CHECKER.check(consumer, baseline)[1], [])
+
+    def test_checker_requires_an_explicit_directory(self):
+        result = subprocess.run([sys.executable, "-B", str(TOOLS / "check-agent-baselines.py")],
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("required: root", result.stderr)
+
+    def test_preflight_flags_duplicate_and_multiline_rules_and_imports(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root / "AGENTS.md").write_text("# Rules\n\n- First rule.\n- Second rule.\n")
+            (root / "CLAUDE.md").write_text("# Claude\n\n@AGENTS.md\n")
+            self.assertEqual(validate_guidance(root), [])
+            (root / "AGENTS.md").write_text("# Rules\n\n- One rule\n  on two lines.\n- One rule\n")
+            (root / "CLAUDE.md").write_text("@AGENTS.md\n@AGENTS.md\n")
+            errors = "\n".join(validate_guidance(root))
+            self.assertIn("keep each rule on one line", errors)
+            self.assertIn("duplicate rule", errors)
+            self.assertIn("import AGENTS.md once", errors)

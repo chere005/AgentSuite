@@ -1,6 +1,9 @@
 import importlib.util
 import json
+import os
 from pathlib import Path
+import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -8,7 +11,9 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location("suite_install", ROOT / "tools/install.py")
 install = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(install)
+with patch.object(sys, "path", [str(ROOT / "tools"), *sys.path]):
+    spec.loader.exec_module(install)
+    from agent_baseline import LEGACY_BEGIN, LEGACY_END
 
 
 class InstallTests(unittest.TestCase):
@@ -34,8 +39,8 @@ class InstallTests(unittest.TestCase):
         install.apply(install.repository_plan(self.target))
         agents = (self.target / "AGENTS.md").read_text(encoding="utf-8")
         self.assertIn("Local rule", agents)
-        self.assertEqual(agents.count("Fixture baseline"), 1)
-        self.assertNotIn("@../source/AGENTS.md", agents)
+        self.assertEqual(agents.count("@../source/AGENTS.md"), 1)
+        self.assertNotIn("Fixture baseline", agents)
         self.assertIn("@AGENTS.md", (self.target / "CLAUDE.md").read_text(encoding="utf-8"))
         for folder in (".agents", ".claude"):
             self.assertEqual((self.target / folder / "skills/fixture/SKILL.md").read_text(), "fixture skill")
@@ -54,8 +59,40 @@ class InstallTests(unittest.TestCase):
         with patch.object(install, "SOURCE", self.source / "../source"):
             install.apply(install.repository_plan(self.target))
         agents = (self.target / "AGENTS.md").read_text(encoding="utf-8")
-        self.assertNotIn("@../source/AGENTS.md", agents)
+        self.assertEqual(agents.count("@../source/AGENTS.md"), 1)
+        self.assertNotIn("Fixture baseline", agents)
         self.assertIn("Local rule", agents)
+
+    def test_replaces_a_legacy_snapshot_and_keeps_existing_local_rules(self):
+        agents = self.target / "AGENTS.md"
+        claude = self.target / "CLAUDE.md"
+        install.apply(install.repository_plan(self.target))
+        reference = agents.read_text(encoding="utf-8")
+        local = "Local rule\n\n@docs/AgentSuite/AGENTS.md\n"
+        agents.write_text(reference + f"{LEGACY_BEGIN}\nOld policy copy\n{LEGACY_END}\n\n" + local,
+                          encoding="utf-8")
+        claude.write_text("@../source/AGENTS.md\n@AGENTS.md\n" + local, encoding="utf-8")
+        install.apply(install.repository_plan(self.target))
+        self.assertEqual(agents.read_text(encoding="utf-8"), reference + local)
+        self.assertEqual(claude.read_text(encoding="utf-8"), "@AGENTS.md\n" + local)
+        (self.source / "AGENTS.md").write_text("New shared rule\n", encoding="utf-8")
+        self.assertEqual(install.apply(install.repository_plan(self.target), check=True), [])
+        self.assertEqual(agents.read_text(encoding="utf-8"), reference + local)
+
+    def test_refuses_to_install_into_a_linked_worktree_of_agentsuite(self):
+        env = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
+        git = ["git", "-C", str(self.source), "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid"]
+        for command in [
+            ["init", "--quiet", "--template="],
+            ["add", "AGENTS.md"],
+            ["commit", "--quiet", "-m", "Fixture"],
+            ["worktree", "add", "--quiet", "--detach", str(self.target)],
+        ]:
+            subprocess.run([*git, *command], env=env, check=True, capture_output=True)
+
+        with self.assertRaisesRegex(ValueError, "Choose a consumer checkout"):
+            install.repository_plan(self.target)
+        self.assertEqual((self.target / "AGENTS.md").read_text(encoding="utf-8"), "# Shared\nFixture baseline\n")
 
     def test_update_refuses_locally_modified_skills_before_writing(self):
         install.apply(install.repository_plan(self.target))

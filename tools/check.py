@@ -53,7 +53,9 @@ def bash_executable():
 def main():
     if sys.version_info < (3, 10):
         sys.exit(f"needs Python 3.10+ (this is {sys.version.split()[0]}); run it with a newer python3")
-    errors = validate_material(ROOT)
+    from agent_baseline import validate_guidance
+
+    errors = validate_guidance(ROOT) + validate_material(ROOT)
     bash = bash_executable()
     node = os.environ.get("NODE_EXE") or shutil.which("node")
     if not bash:
