@@ -25,15 +25,13 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       INPUTS: ${{ toJSON(inputs) }}
-      # What a push hands over: a tag push releases that tag.
-      PUSH_INPUTS: ${{ github.ref_type == 'tag' && format('{{"tag":"{0}"}}', github.ref_name) || '{}' }}
     steps:
       - name: Dispatch this workflow as github-actions[bot]
         shell: bash
         run: |
           set -euo pipefail
           wf="${GITHUB_WORKFLOW_REF%%@*}"; wf="${wf##*/}"
-          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then json="$INPUTS"; else json="$PUSH_INPUTS"; fi
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then json="$INPUTS"; else json='{}'; fi
           [ -n "$json" ] && [ "$json" != null ] || json='{}'
           json=$(jq -c 'with_entries(select(.value != null) | .value |= tostring)' <<< "$json")
           echo "dispatching $wf at $GITHUB_REF_NAME with $json"
