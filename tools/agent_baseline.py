@@ -7,8 +7,11 @@ BEGIN = "<!-- AgentSuite:reference:begin -->"
 END = "<!-- AgentSuite:reference:end -->"
 LEGACY_BEGIN = "<!-- AgentSuite:begin -->"
 LEGACY_END = "<!-- AgentSuite:end -->"
+CODEX_BEGIN = "<!-- AgentSuite:codex-mirror:begin -->"
+CODEX_END = "<!-- AgentSuite:codex-mirror:end -->"
 DEFAULT_BASELINE = Path.home() / "GIT/AgentSuite/AGENTS.md"
 DEFAULT_IMPORT = "~/GIT/AgentSuite/AGENTS.md"
+LEGACY_CODEX_NOTICE = f"\n\nMirror of the shared baseline ({DEFAULT_IMPORT}); when one changes, update both.\n"
 
 
 def shared_baseline(source):
@@ -60,17 +63,21 @@ def is_baseline_import(line, directory, baseline):
     return (directory / path).resolve() == baseline.resolve()
 
 
+def delimited_block(text, begin, end):
+    starts, stops = text.count(begin), text.count(end)
+    if starts != stops or starts > 1:
+        raise ValueError("Incomplete or duplicate AgentSuite markers")
+    if starts:
+        start, stop = text.index(begin), text.index(end)
+        if stop < start:
+            raise ValueError("Reversed AgentSuite markers")
+        return start, stop + len(end)
+    return None
+
+
 def managed_blocks(text):
-    blocks = []
-    for begin, end in [(BEGIN, END), (LEGACY_BEGIN, LEGACY_END)]:
-        if text.count(begin) != text.count(end) or text.count(begin) > 1:
-            raise ValueError("Incomplete or duplicate AgentSuite markers")
-        if begin in text:
-            start, stop = text.index(begin), text.index(end)
-            if stop < start:
-                raise ValueError("Reversed AgentSuite markers")
-            blocks.append((start, stop + len(end)))
-    blocks.sort()
+    blocks = sorted(block for markers in [(BEGIN, END), (LEGACY_BEGIN, LEGACY_END)]
+                    if (block := delimited_block(text, *markers)) is not None)
     if len(blocks) == 2 and blocks[1][0] < blocks[0][1]:
         raise ValueError("Overlapping AgentSuite markers")
     return blocks
@@ -99,6 +106,35 @@ def claude_reference(text, directory, baseline):
     return local if has_local_import else "@AGENTS.md\n\n" + local.lstrip("\n")
 
 
+def codex_rules(rules, suite_path):
+    return rules.replace("[quiet CI contract](ci.md)", f"quiet CI contract in `{suite_path}/ci.md`").replace(
+        "`tools/todo`", f"`{suite_path}/tools/todo`")
+
+
+def codex_mirror(text, baseline):
+    rules = baseline.read_text(encoding="utf-8")
+    suite_path = (DEFAULT_IMPORT.removesuffix("/AGENTS.md") if baseline.resolve() == DEFAULT_BASELINE.resolve()
+                  else baseline.parent.as_posix())
+    snapshot = codex_rules(rules, suite_path).rstrip()
+    rendered = f"{CODEX_BEGIN}\n{snapshot}\n{CODEX_END}"
+    block = delimited_block(text, CODEX_BEGIN, CODEX_END)
+    if block is not None:
+        start, stop = block
+        return text[:start] + rendered + text[stop:]
+    if LEGACY_CODEX_NOTICE in text:
+        heading, old = text.split(LEGACY_CODEX_NOTICE, 1)
+        local_header = "\n## This machine\n"
+        old_shared, separator, local = old.partition(local_header)
+        # Adopt the old mirror only when its shared portion exactly matches the baseline.
+        expected = codex_rules(rules, DEFAULT_IMPORT.removesuffix("/AGENTS.md"))
+        _, replies, expected = expected.partition("## Replies\n")
+        expected = (replies + expected).partition("\n## This file\n")[0]
+        if not replies or not heading.startswith("# ") or "\n" in heading or old_shared.rstrip() != expected.rstrip():
+            raise ValueError("Legacy Codex mirror differs from the shared baseline; preserve local rules before adopting it")
+        text = (separator + local).lstrip("\n")
+    return rendered + ("\n\n" + text if text else "\n")
+
+
 def validate_guidance(root):
     baseline = root / "AGENTS.md"
     rules = baseline.read_text(encoding="utf-8")
@@ -106,7 +142,7 @@ def validate_guidance(root):
     imports = claude.read_text(encoding="utf-8")
     errors = []
     try:
-        if managed_blocks(rules):
+        if managed_blocks(rules) or delimited_block(rules, CODEX_BEGIN, CODEX_END):
             errors.append(f"{baseline}: the canonical baseline cannot contain an installer block")
     except ValueError as error:
         errors.append(f"{baseline}: {error}")

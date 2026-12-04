@@ -3,6 +3,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 import textwrap
 import unittest
@@ -73,6 +74,31 @@ class CheckWorkflowsTests(unittest.TestCase):
 
     def test_compliant_workflow_passes(self):
         self.assertEqual(self.check(GOOD), "")
+
+    def test_hook_audit_resolves_active_git_config_and_skips_empty_checkouts(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            env = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
+            git = ["git", "-C", str(root)]
+            subprocess.run([*git, "init", "--quiet", "--template="], check=True, env=env)
+            command = [sys.executable, str(ROOT / "tools/check-workflows.py"), "--check-hook", str(root)]
+            unchecked = subprocess.run(command, capture_output=True, text=True, env=env)
+            self.assertEqual(unchecked.returncode, 0, unchecked.stdout + unchecked.stderr)
+
+            flow = root / ".github/workflows/fixture.yml"
+            flow.parent.mkdir(parents=True)
+            flow.write_text(textwrap.dedent(GOOD), encoding="utf-8")
+            missing = subprocess.run(command, capture_output=True, text=True, env=env)
+            self.assertEqual(missing.returncode, 1, missing.stdout + missing.stderr)
+            self.assertIn("pre-push hook is missing or not executable", missing.stdout)
+
+            hook = root / "config with spaces/pre-push"
+            hook.parent.mkdir()
+            hook.write_text("#!/bin/sh\nexit 64\n", encoding="utf-8")
+            hook.chmod(0o755)
+            subprocess.run([*git, "config", "core.hooksPath", hook.parent.name], check=True, env=env)
+            configured = subprocess.run(command, capture_output=True, text=True, env=env)
+            self.assertEqual(configured.returncode, 0, configured.stdout + configured.stderr)
 
     def test_job_without_continue_on_error(self):
         self.assertIn("job build: needs `continue-on-error: true`",

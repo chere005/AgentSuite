@@ -17,9 +17,12 @@ Release workflows retry themselves: when `publish` finds a platform missing it r
 ```sh
 python3 ~/GIT/AgentSuite/tools/check-workflows.py .   # exit 1 lists every violation
 git config core.hooksPath ../AgentSuite/githooks      # once per checkout: pre-push runs the check
+python3 ~/GIT/AgentSuite/tools/check-workflows.py --check-hook .
 ```
 
 The checker reads `.github/workflows/*.yml` (PyYAML or Ruby's YAML) and flags `gh run rerun` and `gh run cancel` in tracked scripts. The command above checks the working copy. The shared pre-push hook checks each outgoing branch or tag at the commit Git will push, then passes Git's input to the checkout's own pre-push hook if present.
+
+`--check-hook` also checks Git's effective hook path for an executable `pre-push` in checkouts with workflows. A custom hook must run the shared checker.
 
 ## Finding the bot's run
 

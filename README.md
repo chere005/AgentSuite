@@ -13,9 +13,12 @@ Needs Python 3.10+; the checks also need Bash and Node.
 ```sh
 python3 tools/install.py repo ../MindSuite   # --dry-run first, --check later
 python3 tools/install.py hook ~/.claude      # reply-length hook (AGENTSUITE_BREVITY_MODE=block|off)
+python3 tools/install.py codex ~/.codex      # materialize global guidance; --check reports drift
 ```
 
 `repo` writes the shared reference into `AGENTS.md`, replaces old installer-managed copies, and adds `@AGENTS.md` to `CLAUDE.md`. It preserves local instructions and copies the skills to `.agents/skills` and `.claude/skills`.
+
+`codex` refreshes the generated block in the global `AGENTS.md`. Keep machine rules outside that block. The installer adopts the old hand-copied mirror when its shared rules match the baseline and retains its machine section.
 
 ## Tools
 

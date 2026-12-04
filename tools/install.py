@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Install AgentSuite into one checkout, or install the optional Claude brevity hook."""
+"""Install AgentSuite guidance or the optional Claude brevity hook."""
 import argparse
 import hashlib
 import json
@@ -11,7 +11,7 @@ import subprocess
 import sys
 import tempfile
 
-from agent_baseline import claude_reference, referenced, shared_baseline
+from agent_baseline import claude_reference, codex_mirror, referenced, shared_baseline
 
 SOURCE = Path(__file__).resolve().parents[1]
 
@@ -79,6 +79,19 @@ def repository_plan(target):
     return plan
 
 
+def codex_plan(directory):
+    baseline = shared_baseline(SOURCE)
+    if directory.is_symlink():
+        raise ValueError(f"Refusing to write through an instruction symlink: {directory}")
+    path = directory.resolve() / "AGENTS.md"
+    if path.is_symlink():
+        raise ValueError(f"Refusing to replace an instruction symlink: {path}")
+    if any((parent / ".git").exists() for parent in path.parents) or path == baseline.resolve():
+        raise ValueError("Choose a Codex configuration directory outside a checkout")
+    old = path.read_text(encoding="utf-8") if path.exists() else ""
+    return {path: codex_mirror(old, baseline).encode()}
+
+
 def hook_plan(directory):
     directory = directory.resolve()
     settings = directory / "settings.json"
@@ -130,13 +143,14 @@ def apply(plan, *, check=False, dry_run=False):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("kind", choices=["repo", "hook"])
+    plans = {"repo": repository_plan, "hook": hook_plan, "codex": codex_plan}
+    parser.add_argument("kind", choices=plans)
     parser.add_argument("path", type=Path)
     parser.add_argument("--check", action="store_true", help="Read-only verification")
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
     try:
-        plan = repository_plan(args.path) if args.kind == "repo" else hook_plan(args.path)
+        plan = plans[args.kind](args.path)
         changes = apply(plan, check=args.check, dry_run=args.dry_run)
     except (OSError, ValueError, subprocess.CalledProcessError) as error:
         parser.exit(1, f"install: {error}\n")

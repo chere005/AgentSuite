@@ -13,6 +13,7 @@ Exit 0 = every workflow complies, 1 = violations (listed), 2 = could not check (
 Needs PyYAML, or Ruby's bundled YAML (macOS ships it). Python 3.8+.
 """
 import argparse
+import os
 import json
 from pathlib import Path, PurePosixPath
 import re
@@ -281,6 +282,18 @@ def check_repo(root):
     return errors, len(flows)
 
 
+def check_hook(root):
+    """Check that Git can run a pre-push hook in this checkout, including linked worktrees."""
+    result = subprocess.run(["git", "-C", str(root), "rev-parse", "--git-path", "hooks/pre-push"],
+                            capture_output=True, text=True)
+    if result.returncode != 0:
+        return ["cannot resolve the pre-push hook; choose a Git checkout"]
+    hook = Path(root).resolve() / result.stdout.rstrip("\r\n")
+    if not hook.is_file() or not os.access(hook, os.X_OK):
+        return [f"pre-push hook is missing or not executable: {hook}"]
+    return []
+
+
 def outgoing_refs(lines):
     """A pre-push line is local-ref local-sha remote-ref remote-sha. Deletions have no incoming tree."""
     refs = {}
@@ -345,7 +358,9 @@ def check_snapshot(root, sha):
 
 def main(argv):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--push", action="store_true", help="check the refs from pre-push standard input")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--push", action="store_true", help="check the refs from pre-push standard input")
+    modes.add_argument("--check-hook", action="store_true", help="also require an executable pre-push hook for checkouts with workflows")
     parser.add_argument("repos", nargs="*", default=["."])
     args = parser.parse_args(argv)
     try:
@@ -366,6 +381,8 @@ def main(argv):
             name += f" ({destination} at {sha[:12]})"
         try:
             errors, count = check_snapshot(root, sha) if sha else check_repo(root)
+            if args.check_hook and count:
+                errors += check_hook(root)
         except (RuntimeError, OSError) as exc:
             print(f"check-workflows: {name}: {exc}", file=sys.stderr)
             return 2

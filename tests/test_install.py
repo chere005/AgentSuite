@@ -13,7 +13,7 @@ spec = importlib.util.spec_from_file_location("suite_install", ROOT / "tools/ins
 install = importlib.util.module_from_spec(spec)
 with patch.object(sys, "path", [str(ROOT / "tools"), *sys.path]):
     spec.loader.exec_module(install)
-    from agent_baseline import LEGACY_BEGIN, LEGACY_END
+    from agent_baseline import CODEX_BEGIN, CODEX_END, LEGACY_BEGIN, LEGACY_CODEX_NOTICE, LEGACY_END
 
 
 class InstallTests(unittest.TestCase):
@@ -131,6 +131,53 @@ class InstallTests(unittest.TestCase):
             install.apply(install.repository_plan(self.target))
         self.assertTrue((self.target / "AGENTS.md").is_symlink())
         self.assertEqual(outside.read_text(), "External instructions")
+
+    def test_codex_mirror_updates_shared_rules_and_preserves_local_text(self):
+        agents = self.target / "AGENTS.md"
+        local = "# Local rules\n\nKeep the existing machine settings.\n"
+        agents.write_text(local, encoding="utf-8")
+        plan = install.codex_plan(self.target)
+        self.assertEqual(install.apply(plan, dry_run=True), [agents.resolve()])
+        self.assertEqual(agents.read_text(), local)
+        install.apply(plan)
+        self.assertEqual(agents.read_text(), f"{CODEX_BEGIN}\n# Shared\nFixture baseline\n{CODEX_END}\n\n{local}")
+        self.assertEqual(install.apply(install.codex_plan(self.target), check=True), [])
+
+        (self.source / "AGENTS.md").write_text("# Shared\nNew baseline\n", encoding="utf-8")
+        plan = install.codex_plan(self.target)
+        with self.assertRaisesRegex(ValueError, "Missing or stale"):
+            install.apply(plan, check=True)
+        self.assertIn("Fixture baseline", agents.read_text())
+        install.apply(plan)
+        self.assertEqual(agents.read_text(), f"{CODEX_BEGIN}\n# Shared\nNew baseline\n{CODEX_END}\n\n{local}")
+
+    def test_codex_mirror_adopts_an_exact_legacy_copy(self):
+        rules = "## Replies\n\n- Brief replies.\n\n## CI\n\n- Read the [quiet CI contract](ci.md).\n"
+        (self.source / "AGENTS.md").write_text(f"# Shared\n\n{rules}\n## This file\n\n- Keep rules here.\n", encoding="utf-8")
+        agents = self.target / "AGENTS.md"
+        previous = rules.replace("[quiet CI contract](ci.md)", "quiet CI contract in `~/GIT/AgentSuite/ci.md`")
+        local = "## This machine\n\n- Keep machine guidance, including trailing spacing.\n\n"
+        agents.write_text(f"# Old mirror{LEGACY_CODEX_NOTICE}{previous}\n{local}", encoding="utf-8")
+        install.apply(install.codex_plan(self.target))
+        output = agents.read_text()
+        self.assertEqual(output.count("- Brief replies."), 1)
+        self.assertIn("- Keep rules here.", output)
+        self.assertIn(f"`{self.source.resolve().as_posix()}/ci.md`", output)
+        self.assertTrue(output.endswith(f"{CODEX_END}\n\n{local}"))
+
+    def test_codex_mirror_refuses_ambiguous_or_broken_existing_guidance(self):
+        agents = self.target / "AGENTS.md"
+        for text, expected in [
+            (f"# Old mirror{LEGACY_CODEX_NOTICE}Edited shared rule.\n", "Legacy Codex mirror differs"),
+            (f"{CODEX_BEGIN}\nIncomplete mirror.\n", "Incomplete or duplicate AgentSuite markers"),
+        ]:
+            with self.subTest(expected=expected):
+                agents.write_text(text, encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, expected):
+                    install.codex_plan(self.target)
+                self.assertEqual(agents.read_text(), text)
+        with self.assertRaisesRegex(ValueError, "outside a checkout"):
+            install.codex_plan(self.source)
 
     def test_invalid_settings_cannot_partially_install_hook(self):
         (self.target / "settings.json").write_text("{invalid", encoding="utf-8")
