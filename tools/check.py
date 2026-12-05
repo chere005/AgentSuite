@@ -28,6 +28,10 @@ def validate_material(root):
     # Vendored skills (a SOURCE.md beside SKILL.md) are upstream copies kept unchanged; their
     # code samples look like links, so only AgentSuite's own Markdown is link-checked.
     vendored = {skill.parent for skill in (root / "skills").glob("*/SOURCE.md")}
+    for directory in sorted(vendored):
+        license_file = directory / "LICENSE.txt"
+        if not license_file.is_file() or not license_file.read_text(encoding="utf-8").strip():
+            errors.append(f"{directory}: vendored skill is missing its license text")
     for path in root.rglob("*.md"):
         if ".git" in path.relative_to(root).parts or any(v in path.parents for v in vendored):
             continue

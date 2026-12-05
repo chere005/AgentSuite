@@ -1,6 +1,6 @@
 # AgentSuite
 
-The shared `AGENTS.md`, skills and tools for Sean's repos. A personal project built almost entirely with Claude Code; copy anything you like. No licence file yet.
+The shared `AGENTS.md`, skills and tools for Sean's repos. A personal project built almost entirely with Claude Code. [Copying and third-party notices](NOTICE.md)
 
 - [AGENTS.md](AGENTS.md): the working agreements every project loads.
 - [ci.md](ci.md): the quiet-CI contract for GitHub Actions.
