@@ -70,6 +70,7 @@ def main():
         sys.exit("\n".join(errors))
     for script in ("skills/bootstrap/bootstrap.sh", "skills/make-deployment/templates/preflight.sh"):
         subprocess.run([bash, "--noprofile", "--norc", "-n", str(ROOT / script)], check=True)
+    subprocess.run([node, str(ROOT / "tools/palette-vectors.test.mjs")], check=True)
     environment = {**os.environ, "BASH_EXE": bash, "NODE_EXE": node, "PYTHONDONTWRITEBYTECODE": "1"}
     result = subprocess.run([sys.executable, "-B", "-m", "unittest", "discover", "-s", "tests", "-v"],
         cwd=ROOT, env=environment)
