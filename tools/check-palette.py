@@ -102,6 +102,12 @@ def validate(data):
             fg, bg = role(fg_name), role(bg_name)
             if fg and bg:
                 check(f"roles.{fg_name}", fg[mode], f"roles.{bg_name}", bg[mode], mode, 4.5)
+        for bg_name in ("highlight-background", "selection-background"):
+            bg = role(bg_name)
+            if bg:
+                for key, entry in valid.items():
+                    if key.startswith("colors."):
+                        check(key, entry[mode], f"roles.{bg_name}", bg[mode], mode, 4.5)
         accent = role("accent")
         if accent and background:
             check("roles.accent", accent[mode], "background", background[mode], mode, 3)

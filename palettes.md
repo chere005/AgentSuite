@@ -23,7 +23,7 @@ Every app keeps its content colours (text and ink/strokes) in one file with ligh
 In each mode:
 
 - `text`, `text-muted`, `heading-1..3`, `link`, `code-text` and every `colors` entry: at least 4.5:1 against both `background` and `surface`.
-- `code-text` at least 4.5:1 against `code-background`; `text` at least 4.5:1 against `highlight-background` and `selection-background`.
+- `code-text` at least 4.5:1 against `code-background`; `text` and every `colors` entry at least 4.5:1 against `highlight-background` and `selection-background` (coloured text stays readable when highlighted or selected).
 - `accent` at least 3:1 against `background`.
 - Every `ink` dark variant at least 3:1 against the dark `background`. Ink light variants are the authored pen colours and have no minimum.
 

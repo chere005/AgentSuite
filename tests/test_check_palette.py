@@ -74,6 +74,8 @@ class PaletteCheckTests(unittest.TestCase):
         self.assertFails(lambda d: d["roles"]["code-background"].update(light="#1c1c1e"), "contrast", "code-text", "code-background")
         self.assertFails(lambda d: d["roles"]["highlight-background"].update(dark="#e8e8ea"), "contrast", "highlight-background")
         self.assertFails(lambda d: d["roles"]["selection-background"].update(dark="#e0e0e0"), "contrast", "selection-background")
+        self.assertFails(lambda d: d["roles"]["highlight-background"].update(dark="#5a4a0a"), "colors.gray", "highlight-background")
+        self.assertFails(lambda d: d["roles"]["selection-background"].update(light="#cfe0f7"), "colors.green", "selection-background")
 
     def test_accent_needs_three(self):
         self.assertFails(lambda d: d["roles"]["accent"].update(light="#cfe0f7"), "contrast", "roles.accent")
