@@ -11,6 +11,27 @@ from urllib.parse import unquote, urlsplit
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def validate_codex_mirror(root):
+    from agent_baseline import CODEX_BEGIN, CODEX_END, DEFAULT_BASELINE, codex_mirror
+
+    # Only the primary local checkout owns the installed snapshot.
+    if os.environ.get("CI") or root.resolve() != DEFAULT_BASELINE.parent.resolve() or not (root / ".git").is_dir():
+        return []
+    mirror = Path.home() / ".codex/AGENTS.md"
+    if mirror.parent.is_symlink() or mirror.is_symlink() or not mirror.is_file():
+        return []
+    try:
+        data = mirror.read_bytes()
+        if CODEX_BEGIN.encode() not in data and CODEX_END.encode() not in data:
+            return []
+        expected = codex_mirror(data.decode("utf-8"), DEFAULT_BASELINE).encode()
+    except (OSError, ValueError):
+        return ["Cannot verify ~/.codex/AGENTS.md. Check file access and the AgentSuite mirror markers."]
+    if data != expected:
+        return ["Codex guidance is stale. Run python3 tools/install.py codex ~/.codex to refresh it."]
+    return []
+
+
 def validate_material(root):
     errors = []
     for skill in (root / "skills").glob("*/SKILL.md"):
@@ -59,7 +80,7 @@ def main():
         sys.exit(f"needs Python 3.10+ (this is {sys.version.split()[0]}); run it with a newer python3")
     from agent_baseline import validate_guidance
 
-    errors = validate_guidance(ROOT) + validate_material(ROOT)
+    errors = validate_guidance(ROOT) + validate_codex_mirror(ROOT) + validate_material(ROOT)
     bash = bash_executable()
     node = os.environ.get("NODE_EXE") or shutil.which("node")
     if not bash:

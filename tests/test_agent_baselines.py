@@ -1,4 +1,5 @@
 import importlib.util
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -11,10 +12,49 @@ SPEC = importlib.util.spec_from_file_location("check_agent_baselines", TOOLS / "
 CHECKER = importlib.util.module_from_spec(SPEC)
 with patch.object(sys, "path", [str(TOOLS), *sys.path]):
     SPEC.loader.exec_module(CHECKER)
+    import agent_baseline
+    from check import validate_codex_mirror
     from agent_baseline import BEGIN, END, LEGACY_BEGIN, LEGACY_END, reference_block, referenced, validate_guidance
 
 
 class BaselineTests(unittest.TestCase):
+    def test_preflight_checks_only_the_primary_managed_mirror_without_writing(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            home = Path(temporary)
+            root = home / "GIT/AgentSuite"
+            baseline = root / "AGENTS.md"
+            (root / ".git").mkdir(parents=True)
+            baseline.write_text("First rule.\n", encoding="utf-8")
+            mirror = home / ".codex/AGENTS.md"
+            with patch.object(Path, "home", return_value=home), patch.dict(os.environ, {"CI": ""}), \
+                    patch.object(agent_baseline, "DEFAULT_BASELINE", baseline):
+                self.assertEqual(validate_codex_mirror(root), [])
+                self.assertFalse(mirror.exists())
+                mirror.parent.mkdir()
+                local = "Local fixture text.\n"
+                mirror.write_bytes(local.encode())
+                self.assertEqual(validate_codex_mirror(root), [])
+                installed = agent_baseline.codex_mirror(local, baseline).encode()
+                mirror.write_bytes(installed)
+                self.assertEqual(validate_codex_mirror(root), [])
+
+                baseline.write_text("New rule.\n", encoding="utf-8")
+                errors = "\n".join(validate_codex_mirror(root))
+                self.assertIn("tools/install.py codex ~/.codex", errors)
+                self.assertNotIn("Local fixture text", errors)
+                self.assertEqual(mirror.read_bytes(), installed)
+                with patch.dict(os.environ, {"CI": "true"}):
+                    self.assertEqual(validate_codex_mirror(root), [])
+                other = home / "other"
+                (other / ".git").mkdir(parents=True)
+                self.assertEqual(validate_codex_mirror(other), [])
+
+                mirror.write_bytes((agent_baseline.CODEX_BEGIN + local).encode())
+                self.assertIn("markers", "\n".join(validate_codex_mirror(root)))
+                (root / ".git").rmdir()
+                (root / ".git").write_text("gitdir: elsewhere\n")
+                self.assertEqual(validate_codex_mirror(root), [])
+
     def test_repairs_nested_and_worktree_files_without_changing_project_rules(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
