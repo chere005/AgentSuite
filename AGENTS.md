@@ -11,6 +11,7 @@ Shared baseline for Sean's repositories. A project's own `AGENTS.md` adds local 
 ## Changes
 
 - Check Git status first. Preserve other sessions' work, branches and untracked files; never stash, reset or rebase them. Use your own worktree when work could overlap. Stage explicit paths. To update, prefer a fast-forward and check status afterwards; push local merges before any `pull --rebase`.
+- Keep loose WIP files, drafts, scratch scripts, logs and other temporary files out of `~/GIT` and its repositories. Put them in a task folder under `~/CLAUDIO`.
 - Put behavior in the existing shared layer, with a regression test where it is warranted.
 - Use focused checks during feature work and verify app changes with the project's local development build when available.
 - Tests use disposable fixtures and stub network, SSH and deploys; no test reaches production.
