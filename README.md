@@ -19,7 +19,7 @@ python3 tools/install.py codex ~/.codex      # materialize global guidance; --ch
 
 `repo` writes the shared reference into `AGENTS.md`, replaces old installer-managed copies, and adds `@AGENTS.md` to `CLAUDE.md`. It preserves local instructions and copies the skills to `.agents/skills` and `.claude/skills`.
 
-`codex` refreshes the generated block in the global `AGENTS.md`. Keep machine rules outside that block. The installer adopts the old hand-copied mirror when its shared rules match the baseline and retains its machine section.
+`codex` refreshes the generated block in the global `AGENTS.md`. Keep machine rules outside that block. The installer adopts the old hand-copied mirror when its shared rules match the baseline and retains its machine section. The primary checkout’s offline check reports drift in an existing managed Codex mirror without editing it.
 
 ## Tools
 
@@ -28,7 +28,10 @@ python3 -B tools/check.py                         # offline checks: guidance, sk
 python3 -B tools/check-agent-baselines.py <repo>   # check this checkout's shared references; --write repairs
 python3 tools/check-workflows.py <repo>          # quiet-CI contract
 python3 tools/check-palette.py <app>            # palette/palette.json: format, contrast (--json, --template)
+python3 tools/space-build.py --check             # verify the mounted macOS build image
 python3 tools/todo list <Repo>                   # TaskMind tickets (read; add/done only when Sean asks for that ticket change)
 ```
+
+On macOS, run `space-build.py -- <command> [args...]` from a checkout on the mounted build volume. It checks the backing image and cache paths, sets temporary and cache directories for that command and disables the persistent Gradle daemon. The project’s build lane still takes its usual lock.
 
 `tools/todo` reads `TODO_TOKEN` or `~/.config/seancheren/todo-token`. `python3 -B tools/check.py` must pass before a push.
