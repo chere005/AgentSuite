@@ -4,6 +4,7 @@ The shared `AGENTS.md`, skills and tools for Sean's repos. A personal project bu
 
 - [AGENTS.md](AGENTS.md): the working agreements every project loads.
 - [ci.md](ci.md): the quiet-CI contract for GitHub Actions.
+- [palettes.md](palettes.md): the light/dark colour palette every app keeps, and how it is checked.
 - [skills/](skills/README.md): shared and vendored skills.
 
 Needs Python 3.10+; the checks also need Bash and Node.
@@ -26,6 +27,7 @@ python3 tools/install.py codex ~/.codex      # materialize global guidance; --ch
 python3 -B tools/check.py                         # offline checks: guidance, skills, links, bootstrap, tests
 python3 -B tools/check-agent-baselines.py <repo>   # check this checkout's shared references; --write repairs
 python3 tools/check-workflows.py <repo>          # quiet-CI contract
+python3 tools/check-palette.py <app>            # palette/palette.json: format, contrast (--json, --template)
 python3 tools/todo list <Repo>                   # TaskMind tickets (read; add/done only when Sean asks for that ticket change)
 ```
 

@@ -15,6 +15,7 @@ Shared baseline for Sean's repositories. A project's own `AGENTS.md` adds local 
 - Use focused checks during feature work and verify app changes with the project's local development build when available.
 - Tests use disposable fixtures and stub network, SSH and deploys; no test reaches production.
 - Look at every touched screen in dark and light, with real and long data, before shipping.
+- Every app keeps its content colours in `palette/palette.json` with light and dark variants per [palettes.md](palettes.md); text and strokes use it in both modes, stored content keeps authored colours, and `tools/check-palette.py` passes.
 - Every app carries its full icon set (rounded desktop, opaque iOS 1024, Android adaptive layers inside the safe zone, favicon and web icons), generated from its one SVG mark, even for platforms it does not ship on yet.
 - One heavy build or desktop/device test run at a time, under the repo's heavy lock; desktop tests never take over the screen. Don't kill processes you didn't start.
 - Launch app test processes one at a time, never a batch in parallel, and hidden from the start: no Dock icon or focus (an LSUIElement/agent copy of the runtime, not a hide after launch).
