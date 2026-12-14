@@ -10,6 +10,7 @@ Shared baseline for Sean's repositories. A project's own `AGENTS.md` adds local 
 
 ## Changes
 
+- Before each new task, fetch AgentSuite; if `origin/main` changed, fast-forward a clean `main` checkout and re-read `AGENTS.md` (on any other checkout, leave it and read `git show origin/main:AGENTS.md`).
 - Check Git status first. Preserve other sessions' work, branches and untracked files; never stash, reset or rebase them. Use your own worktree when work could overlap. Stage explicit paths. To update, prefer a fast-forward and check status afterwards; push local merges before any `pull --rebase`.
 - Keep loose WIP files, drafts, scratch scripts, logs and other temporary files out of `~/GIT` and its repositories. Put them in a task folder under `~/CLAUDIO`.
 - Leave nothing in Sean's Recycle Bin or Trash, from subagents and tests too: permanently delete only what your own task created, stub the bin in tests, and ask before removing anything else.
