@@ -37,7 +37,7 @@ Shared baseline for Sean's repositories. A project's own `AGENTS.md` adds local 
 - A release is complete when the updated app is installed on Sean's machine. If a step is blocked, finish the rest and name the failed step.
 - Use the project's own lane; with none, its documented build and release procedure.
 - Every release bumps the minor version (x.Y.0) unless Sean says otherwise.
-- macOS artifacts are Apple Silicon only; Windows and Linux architectures are unchanged.
+- Every macOS release ships Apple Silicon and Intel builds, and the update feed serves both; a lane that still builds Apple Silicon only gains Intel at its next release. Windows and Linux architectures are unchanged.
 
 ## Privacy
 
