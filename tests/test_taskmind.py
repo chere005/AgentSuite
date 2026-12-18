@@ -157,5 +157,27 @@ class TaskmindTests(unittest.TestCase):
         self.assertEqual(seen[-1][1]["parent"], "in")
 
 
+    def test_archived_projects_are_left_out_unless_asked_or_named(self):
+        projs = PROJECTS + [{"id": "old", "name": "Old", "parent": "dev", "path": "Development / Old", "archived": True}]
+        tasks = [{"id": "t1", "project": "cal", "parent": "", "title": "Live", "status": "todo"},
+                 {"id": "t2", "project": "old", "parent": "", "title": "Stale", "status": "todo"}]
+
+        def fake(method, query, body=None):
+            return {"ok": True, "me": "sean", "projects": projs, "tasks": [] if query.get("tasks") == "0" else
+                    [t for t in tasks if not query.get("project") or t["project"] == query["project"]]}
+
+        def run(*argv):
+            out = []
+            with patch.object(tm, "call", fake), patch("builtins.print", lambda *x, **k: out.append(" ".join(map(str, x)))), \
+                    patch.object(sys, "argv", ["taskmind", *argv]):
+                tm.main()
+            return "\n".join(out)
+
+        self.assertNotIn("Old", run("projects"))
+        self.assertIn("Development / Old  (archived)", run("projects", "--all"))
+        self.assertNotIn("Stale", run("tasks"))
+        self.assertIn("Stale", run("tasks", "Old"))
+
+
 if __name__ == "__main__":
     unittest.main()

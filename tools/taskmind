@@ -197,7 +197,8 @@ def assignee(v):
 def main() -> None:
     p = argparse.ArgumentParser(prog="taskmind", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="cmd", required=True)
-    sub.add_parser("projects")
+    sp = sub.add_parser("projects")
+    sp.add_argument("--all", action="store_true", help="include archived projects")
     ts = sub.add_parser("tasks"); ts.add_argument("project", nargs="?", default="")
     ts.add_argument("-s", "--status", default="open"); ts.add_argument("-q", "--query", default=""); ts.add_argument("--mine", action="store_true")
     sh = sub.add_parser("show"); sh.add_argument("task")
@@ -232,14 +233,18 @@ def main() -> None:
 
     if a.cmd == "projects":
         for pr in projects():
-            print(f"{pr['id']}  {pr['path']}" + ("  (private)" if pr.get("visibility") == "private" else ""))
+            if pr.get("archived") and not a.all:
+                continue
+            print(f"{pr['id']}  {pr['path']}" + ("  (private)" if pr.get("visibility") == "private" else "")
+                  + ("  (archived)" if pr.get("archived") else ""))
         return
 
     if a.cmd == "tasks":
         pid = find_project(projects(), a.project)["id"] if a.project else ""
         s = state(status=a.status, q=a.query, project=pid)
         paths = {pr["id"]: pr["path"] for pr in s["projects"]}
-        rows = [t for t in s["tasks"] if not a.mine or t.get("assignee") == s["me"]]
+        gone = set() if pid else {pr["id"] for pr in s["projects"] if pr.get("archived")}   # archived projects' tasks only when named
+        rows = [t for t in s["tasks"] if t.get("project") not in gone and (not a.mine or t.get("assignee") == s["me"])]
         ids = {t["id"] for t in rows}
         kids = {}
         for t in rows:
