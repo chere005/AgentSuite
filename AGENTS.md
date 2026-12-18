@@ -22,7 +22,7 @@ Shared baseline for Sean's repositories. A project's own `AGENTS.md` adds local 
 - Every app carries its full icon set (rounded desktop, opaque iOS 1024, Android adaptive layers inside the safe zone, favicon and web icons), generated from its one SVG mark, even for platforms it does not ship on yet.
 - One heavy build or desktop/device test run at a time, under the repo's heavy lock; desktop tests never take over the screen. Don't kill processes you didn't start.
 - Launch app test processes one at a time, never a batch in parallel, and hidden from the start: no Dock icon or focus (an LSUIElement/agent copy of the runtime, not a hide after launch).
-- Keep large build worktrees, generated output, and build caches in the mounted APFS build area on `SPACE` using `~/GIT/dev-notes/handoffs/build-storage.md`; this storage rule supersedes older project guidance.
+- Keep large build worktrees, generated output, and build caches in the mounted APFS build area on `SPACE` using `~/GIT/dev-notes/handoffs/build-storage.md`; when SPACE is not mounted, use the ClaudeDev APFS image on Big Music the same way (`~/Library/Developer/ClaudeDev`) rather than the internal disk; this storage rule supersedes older project guidance.
 - Commit freely on your own work branch; merging to `main`, pushing and releasing need `dtp`/`tdtp` or Sean's word. Remove a merged branch and its worktree. At a stop, commit a WIP branch and note it in dev-notes.
 - On the Windows PC, follow `dev-notes/handoffs/windows-convergence.md`: push `windows/<topic>` branches, never `main`; the Mac folds them in and releases.
 - Writing live data, changing deployment targets or touching credentials needs Sean's explicit scope; a lane run covers only its own deploy.

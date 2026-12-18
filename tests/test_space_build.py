@@ -35,9 +35,10 @@ class SpaceBuildTests(unittest.TestCase):
             self.addCleanup(context.stop)
             return context.start()
 
-        mock(space, "SPACE", new=self.drive)
-        mock(space, "BUILD", new=self.build)
-        self.mounted = mock(Path, "is_mount", return_value=True)
+        self.areas = [(self.drive, "build-assets/SpaceDevelopment.sparsebundle", self.build)]
+        mock(space, "AREAS", new=self.areas)
+        self.mount_set = {self.drive}
+        mock(Path, "is_mount", autospec=True, side_effect=lambda path: path in self.mount_set)
         self.cwd = mock(Path, "cwd", return_value=self.worktree)
         self.probe = mock(subprocess, "check_output", side_effect=self.plist)
         self.execute = mock(os, "execvpe")
@@ -63,10 +64,10 @@ class SpaceBuildTests(unittest.TestCase):
         self.assertEqual(list(self.build.iterdir()), [self.worktree])
 
     def test_mount_and_probe_failures_stop_before_writing(self):
-        self.mounted.return_value = False
+        self.mount_set.clear()
         self.rejected()
         self.probe.assert_not_called()
-        self.mounted.return_value = True
+        self.mount_set.add(self.drive)
         self.probe.side_effect = subprocess.CalledProcessError(1, "diskutil")
         self.rejected()
 
@@ -119,3 +120,53 @@ class SpaceBuildTests(unittest.TestCase):
             self.assertEqual(space.main(args), 2)
         self.probe.assert_not_called()
         self.execute.assert_not_called()
+
+
+class FallbackTests(SpaceBuildTests):
+    def setUp(self):
+        super().setUp()
+        self.backup_drive = self.root / "Big Music"
+        self.backup_image = self.backup_drive / "ClaudeDev/ClaudeDev.sparsebundle"
+        self.backup_image.mkdir(parents=True)
+        self.backup_build = self.root / "ClaudeDev"
+        self.backup_build.mkdir()
+        self.areas.append((self.backup_drive, "ClaudeDev/ClaudeDev.sparsebundle", self.backup_build))
+        self.volumes = {str(self.build): self.volume, str(self.backup_build): {
+            "DeviceNode": "/dev/disk8s1", "MountPoint": str(self.backup_build), "Writable": True, "FilesystemType": "apfs"}}
+        self.attachments = [self.attachment, {"image-path": str(self.backup_image), "system-entities": [
+            {"dev-entry": "/dev/disk8s1", "mount-point": str(self.backup_build)}]}]
+
+    def plist(self, command, **kwargs):
+        if command[:3] == ("/usr/sbin/diskutil", "info", "-plist"):
+            return plistlib.dumps(self.volumes[command[3]])
+        return plistlib.dumps({"images": self.attachments})
+
+    def mounts(self, *roots):
+        self.mount_set.clear()
+        self.mount_set.update(roots)
+
+    def test_uses_big_music_when_space_is_absent(self):
+        self.mounts(self.backup_drive)
+        self.cwd.return_value = self.root
+        self.assertEqual(space.main(["--check"]), 0)
+        self.assertEqual(space.BUILD, self.backup_build)
+
+    def test_prefers_space_when_both_are_mounted(self):
+        self.mounts(self.drive, self.backup_drive)
+        self.cwd.return_value = self.root
+        self.assertEqual(space.main(["--check"]), 0)
+        self.assertEqual(space.BUILD, self.build)
+
+    def test_a_worktree_on_big_music_stays_on_big_music_when_space_is_back(self):
+        self.mounts(self.drive, self.backup_drive)
+        worktree = self.backup_build / "worktree"
+        worktree.mkdir()
+        self.cwd.return_value = worktree
+        self.assertEqual(space.main(["--", "build"]), 0)
+        self.assertEqual(space.BUILD, self.backup_build)
+        self.assertTrue((self.backup_build / "tmp").is_dir())
+
+    def test_neither_drive_mounted_stops_before_writing(self):
+        self.mounts()
+        self.rejected()
+        self.assertFalse((self.backup_build / "tmp").exists())
