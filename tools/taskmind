@@ -22,6 +22,7 @@
 PROJECT is an id, a name or a path ("Development / CalMind"), any case. TASK is an id, #N (a ticket number) or an exact title.
 Statuses: todo (To do), doing (In Progress), review (On Hold), done. Deferred is the owner's: never set it.
 The token is read from $TASKMIND_AGENT_TOKEN or ~/.config/seancheren/taskmind-agent-token; $TASKMIND_AGENT_API overrides the endpoint.
+Each person makes their own token in TaskMind (sidebar: Claude access); it acts as them, with their role.
 """
 import argparse, json, os, re, sys, urllib.error, urllib.parse, urllib.request
 
