@@ -54,7 +54,7 @@ Shared baseline for Sean's repositories. A project's own `AGENTS.md` adds local 
 ## Tickets
 
 - TaskMind holds user outcomes.
-- Never add, close or change TaskMind tickets or proposals as part of other work; only a ticket change Sean asks for in the conversation, via `tools/todo` proposals. Leave Deferred items alone.
+- Never add, close or change TaskMind projects, tasks, tickets or proposals as part of other work; only a change Sean asks for in the conversation: projects and tasks with `tools/taskmind`, ticket proposals with `tools/todo`. Leave Deferred items alone.
 
 ## This file
 

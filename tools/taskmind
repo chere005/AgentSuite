@@ -1,0 +1,365 @@
+#!/usr/bin/env python3
+"""Work in TaskMind (seancheren.com/taskmind) as Sean's agent: projects, tasks, subtasks, comments, status.
+
+  taskmind projects                               every visible project: id and path
+  taskmind tasks [PROJECT] [-s open|all|STATUS] [-q TEXT] [--mine]
+                                                  tasks (open by default; a project includes its subprojects)
+  taskmind show TASK                              one task in full, with subtasks and comments
+  taskmind new-project NAME [--parent PROJECT] [--blurb TEXT] [--private]
+  taskmind add PROJECT TITLE [-n NOTES] [-p high|normal|low] [--due YYYY-MM-DD] [--assignee ID|-] [--sub-of TASK]
+  taskmind done TASK [TASK...]                    check tasks off (one save for all of them)
+  taskmind status TASK todo|doing|review|done
+  taskmind edit TASK [--title T] [-n NOTES] [-p P] [--due D] [--assignee ID|-] [--move-to PROJECT]
+  taskmind comment TASK TEXT
+  taskmind setup PROJECT [--parent PROJECT] [--blurb TEXT] [-f FILE]
+                                                  make the project if missing and add an outline (stdin by default):
+                                                    Task title            a task
+                                                      Subtask title       indented: a subtask of the task above
+                                                    > a line of notes     notes for the item above
+                                                  titles already open in the project are skipped
+  taskmind raw JSON                               any allowed op or {"op":"batch","changes":[...]}, printed as JSON
+
+PROJECT is an id, a name or a path ("Development / CalMind"), any case. TASK is an id, #N (a ticket number) or an exact title.
+Statuses: todo (To do), doing (In Progress), review (On Hold), done. Deferred is the owner's: never set it.
+The token is read from $TASKMIND_AGENT_TOKEN or ~/.config/seancheren/taskmind-agent-token; $TASKMIND_AGENT_API overrides the endpoint.
+"""
+import argparse, json, os, re, sys, urllib.error, urllib.parse, urllib.request
+
+API = os.environ.get("TASKMIND_AGENT_API", "https://seancheren.com/taskmind/agent.php")
+TOKEN_FILE = "~/.config/seancheren/taskmind-agent-token"
+STATUSES = {"todo": "To do", "doing": "In Progress", "review": "On Hold", "done": "Done", "deferred": "Deferred"}
+SETTABLE = ["todo", "doing", "review", "done"]
+DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
+ID = re.compile(r"[A-Za-z0-9_-]{1,40}")
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def die(msg: str):
+    sys.exit("taskmind: " + msg)
+
+
+def token() -> str:
+    t = os.environ.get("TASKMIND_AGENT_TOKEN", "")
+    if not t:
+        try:
+            with open(os.path.expanduser(TOKEN_FILE)) as f:
+                t = f.read()
+        except OSError:
+            die(f"no token ($TASKMIND_AGENT_TOKEN or {TOKEN_FILE})")
+    t = t.strip()
+    if not t or any(ord(c) < 33 or ord(c) > 126 for c in t):
+        die("token is empty or contains invalid characters")
+    return t
+
+
+def server_error(error) -> str:
+    """The server's own short refusal ("A title is needed.") for 400/404/409/422; nothing else of a body is shown."""
+    if error.code not in (400, 404, 409, 422):
+        return ""
+    try:
+        body = json.load(error)
+    except (ValueError, UnicodeError, OSError, AttributeError):
+        return ""
+    msg = body.get("error") if isinstance(body, dict) else None
+    if not isinstance(msg, str):
+        return ""
+    at = body.get("at")
+    return msg[:300] + (f" (change {at})" if type(at) is int and at >= 0 else "")
+
+
+def call(method: str, query: dict, body=None) -> dict:
+    end = urllib.parse.urlsplit(API)
+    if end.scheme != "https" and not (end.scheme == "http" and end.hostname in {"localhost", "127.0.0.1", "::1"}):
+        die("API must use HTTPS (HTTP is allowed only for local fixtures)")
+    if not end.hostname or end.username or end.password or end.query or end.fragment:
+        die("invalid API endpoint")
+    url = API + ("?" + urllib.parse.urlencode(query) if query else "")
+    cred = token()
+    data = json.dumps(body).encode() if body is not None else None
+    req = urllib.request.Request(url, data=data, method=method, headers={
+        "Authorization": "Bearer " + cred, "X-Taskmind-Agent-Token": cred,
+        "Content-Type": "application/json", "X-Claudio": "1"})
+    try:
+        with urllib.request.build_opener(NoRedirect()).open(req, timeout=45) as response:   # no retries: a POST may have saved
+            result = json.load(response)
+    except urllib.error.HTTPError as error:
+        why = server_error(error)
+        if why:
+            die("refused: " + why)
+        if method == "POST" and error.code >= 500:
+            die(f"HTTP {error.code}; the change is not confirmed: check with `taskmind tasks` before retrying")
+        die(f"HTTP {error.code}; check authentication and the API endpoint")
+    except (urllib.error.URLError, TimeoutError, OSError):
+        die("request failed" + ("; the change is not confirmed: check before retrying" if method == "POST" else ""))
+    except (ValueError, UnicodeError):
+        die("API returned invalid JSON")
+    if not isinstance(result, dict) or result.get("ok") is not True:
+        die("API did not confirm success")
+    return result
+
+
+def state(**q) -> dict:
+    return call("GET", {"op": "state", **{k: v for k, v in q.items() if v}})
+
+
+def projects() -> list:
+    return state(tasks="0")["projects"]
+
+
+def find_project(projects: list, ref: str) -> dict:
+    key = re.sub(r"\s*/\s*", " / ", ref.strip()).lower()
+    for p in projects:
+        if p["id"] == ref:
+            return p
+    hits = [p for p in projects if p["path"].lower() == key] or [p for p in projects if p["name"].lower() == key]
+    if len(hits) == 1:
+        return hits[0]
+    if not hits:
+        die(f"no project {ref!r}; `taskmind projects` lists them")
+    die(f"{ref!r} names several projects; use a path or id: " + "; ".join(p["path"] for p in hits))
+
+
+def find_task(ref: str, tasks=None) -> dict:
+    tasks = tasks if tasks is not None else state(status="all")["tasks"]
+    if ref.startswith("#") and ref[1:].isdigit():
+        hits = [t for t in tasks if t.get("ticket") == int(ref[1:])]
+    else:
+        hits = [t for t in tasks if t["id"] == ref] or [t for t in tasks if t["title"].lower() == ref.strip().lower()]
+        open_hits = [t for t in hits if t["status"] not in ("done", "deferred")]
+        hits = open_hits if len(hits) > 1 and open_hits else hits
+    if len(hits) == 1:
+        return hits[0]
+    if not hits:
+        die(f"no task {ref!r}")
+    die(f"{ref!r} names several tasks; use an id: " + "; ".join(f"{t['id']} {t['title']}" for t in hits[:10]))
+
+
+def line(t: dict, paths: dict) -> str:
+    bits = [STATUSES.get(t["status"], t["status"])]
+    if t.get("priority") and t["priority"] != "normal":
+        bits.append(t["priority"])
+    if t.get("assignee"):
+        bits.append("@" + t["assignee"])
+    if t.get("due"):
+        bits.append("due " + t["due"])
+    num = f"#{t['ticket']} " if t.get("ticket") else ""
+    sub = "  └ " if t.get("parent") else ""
+    return f"{t['id']}  {sub}{num}{t['title']}  [{', '.join(bits)}]  {paths.get(t['project'], '')}"
+
+
+def parse_outline(text: str) -> list:
+    """[{title, notes, subs:[{title, notes}]}] from the outline format; tabs count as indentation."""
+    items, last = [], None
+    for raw in text.splitlines():
+        if not raw.strip():
+            continue
+        indented = raw[:1] in (" ", "\t")
+        body = raw.strip()
+        if body.startswith(">"):
+            if last is None:
+                die("a notes line (>) needs a task above it")
+            last["notes"] = (last["notes"] + "\n" if last["notes"] else "") + body[1:].strip()
+            continue
+        body = re.sub(r"^[-*]\s+", "", body)
+        if indented:
+            if not items:
+                die(f"subtask {body!r} has no task above it")
+            last = {"title": body, "notes": ""}
+            items[-1]["subs"].append(last)
+        else:
+            last = {"title": body, "notes": "", "subs": []}
+            items.append(last)
+    return items
+
+
+def assignee(v):
+    return "-" if v == "-" else v
+
+
+def main() -> None:
+    p = argparse.ArgumentParser(prog="taskmind", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = p.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("projects")
+    ts = sub.add_parser("tasks"); ts.add_argument("project", nargs="?", default="")
+    ts.add_argument("-s", "--status", default="open"); ts.add_argument("-q", "--query", default=""); ts.add_argument("--mine", action="store_true")
+    sh = sub.add_parser("show"); sh.add_argument("task")
+    np = sub.add_parser("new-project"); np.add_argument("name"); np.add_argument("--parent", default="")
+    np.add_argument("--blurb", default=""); np.add_argument("--private", action="store_true")
+    ad = sub.add_parser("add"); ad.add_argument("project"); ad.add_argument("title")
+    ad.add_argument("-n", "--notes", default=""); ad.add_argument("-p", "--priority", choices=["high", "normal", "low"])
+    ad.add_argument("--due", default=""); ad.add_argument("--assignee"); ad.add_argument("--sub-of", default="")
+    dn = sub.add_parser("done"); dn.add_argument("tasks", nargs="+")
+    st = sub.add_parser("status"); st.add_argument("task"); st.add_argument("status", choices=SETTABLE)
+    ed = sub.add_parser("edit"); ed.add_argument("task"); ed.add_argument("--title"); ed.add_argument("-n", "--notes")
+    ed.add_argument("-p", "--priority", choices=["high", "normal", "low"]); ed.add_argument("--due"); ed.add_argument("--assignee")
+    ed.add_argument("--move-to", default="")
+    cm = sub.add_parser("comment"); cm.add_argument("task"); cm.add_argument("text")
+    su = sub.add_parser("setup"); su.add_argument("project"); su.add_argument("--parent", default="")
+    su.add_argument("--blurb", default=""); su.add_argument("-f", "--file", default="-")
+    rw = sub.add_parser("raw"); rw.add_argument("json")
+    a = p.parse_args()
+    for d in (getattr(a, "due", None),):
+        if d and not DATE.fullmatch(d):
+            p.error("--due must be YYYY-MM-DD")
+
+    if a.cmd == "raw":
+        try:
+            body = json.loads(a.json)
+        except ValueError:
+            p.error("raw takes one JSON object")
+        if not isinstance(body, dict):
+            p.error("raw takes one JSON object")
+        print(json.dumps(call("POST", {}, body), indent=2, ensure_ascii=False))
+        return
+
+    if a.cmd == "projects":
+        for pr in projects():
+            print(f"{pr['id']}  {pr['path']}" + ("  (private)" if pr.get("visibility") == "private" else ""))
+        return
+
+    if a.cmd == "tasks":
+        pid = find_project(projects(), a.project)["id"] if a.project else ""
+        s = state(status=a.status, q=a.query, project=pid)
+        paths = {pr["id"]: pr["path"] for pr in s["projects"]}
+        rows = [t for t in s["tasks"] if not a.mine or t.get("assignee") == s["me"]]
+        ids = {t["id"] for t in rows}
+        kids = {}
+        for t in rows:
+            if t.get("parent") in ids:
+                kids.setdefault(t["parent"], []).append(t)
+        rows = [x for t in rows if t.get("parent") not in ids for x in [t] + kids.get(t["id"], [])]   # each subtask under its task
+        for t in rows:
+            print(line(t, paths))
+        if not rows:
+            print("no tasks")
+        return
+
+    if a.cmd == "show":
+        t = find_task(a.task)
+        r = call("GET", {"op": "task", "id": t["id"]})
+        full = r["task"]
+        print(line(full, {}))
+        if full.get("notes"):
+            print("\n" + full["notes"])
+        for s in r.get("subtasks", []):
+            print(line(s, {}))
+        for c in full.get("comments", []) or []:
+            print(f"  [{c.get('by', '')}] {c.get('text', '')}")
+        return
+
+    if a.cmd == "new-project":
+        body = {"op": "project.add", "name": a.name, "blurb": a.blurb}
+        if a.parent:
+            body["parent"] = find_project(projects(), a.parent)["id"]
+        if a.private:
+            body["visibility"] = "private"
+        print(call("POST", {}, body)["id"], a.name)
+        return
+
+    if a.cmd == "add":
+        body = {"op": "task.add", "title": a.title, "notes": a.notes}
+        if a.sub_of:
+            body["parent"] = find_task(a.sub_of)["id"]
+        else:
+            body["project"] = find_project(projects(), a.project)["id"]
+        if a.priority:
+            body["priority"] = a.priority
+        if a.due:
+            body["due"] = a.due
+        if a.assignee is not None:
+            body["assignee"] = assignee(a.assignee)
+        print(call("POST", {}, body)["id"], a.title)
+        return
+
+    if a.cmd in ("done", "status"):
+        refs = a.tasks if a.cmd == "done" else [a.task]
+        status = "done" if a.cmd == "done" else a.status
+        tasks = state(status="all")["tasks"]
+        targets = [find_task(r, tasks) for r in refs]
+        for t in targets:
+            if t["status"] == "deferred":
+                die(f"{t['title']!r} is Deferred by its owner; leave it alone")
+        changes = [{"op": "task.update", "id": t["id"], "fields": {"status": status}} for t in targets if t["status"] != status]
+        if changes:
+            call("POST", {}, {"op": "batch", "changes": changes})
+        for t in targets:
+            print(f"{t['id']}  {t['title']}  → {STATUSES[status]}" + ("" if t["status"] != status else " (already)"))
+        return
+
+    if a.cmd == "edit":
+        t = find_task(a.task)
+        f = {}
+        for k in ("title", "notes", "priority", "due"):
+            if getattr(a, k) is not None:
+                f[k] = getattr(a, k)
+        if a.assignee is not None:
+            f["assignee"] = "" if a.assignee == "-" else a.assignee
+        changes = [{"op": "task.update", "id": t["id"], "fields": f}] if f else []
+        if a.move_to:
+            dest = find_project(projects(), a.move_to)["id"]
+            changes.append({"op": "task.update", "id": t["id"], "fields": {"project": dest}})
+        if not changes:
+            p.error("edit needs at least one change")
+        call("POST", {}, {"op": "batch", "changes": changes})
+        print(t["id"], "updated")
+        return
+
+    if a.cmd == "comment":
+        t = find_task(a.task)
+        call("POST", {}, {"op": "task.comment", "id": t["id"], "text": a.text})
+        print(t["id"], "commented")
+        return
+
+    if a.cmd == "setup":
+        text = sys.stdin.read() if a.file == "-" else open(a.file, encoding="utf-8").read()
+        items = parse_outline(text)
+        known = projects()
+        parent = find_project(known, a.parent) if a.parent else None
+        want = ((parent["path"] + " / ") if parent else "") + a.project.strip()
+        hits = [pr for pr in known if pr["path"].lower() == want.lower()]
+        if not hits and not parent:
+            hits = [pr for pr in known if pr["name"].lower() == a.project.strip().lower()]
+        if len(hits) > 1:
+            die(f"{a.project!r} names several projects; use --parent or a path: " + "; ".join(pr["path"] for pr in hits))
+        changes, open_titles, by_title = [], set(), {}
+        if hits:
+            ref = hits[0]["id"]
+            for t in state(status="open", project=ref)["tasks"]:
+                open_titles.add((t.get("parent", ""), t["title"].lower()))
+                if not t.get("parent") and t["project"] == ref:
+                    by_title[t["title"].lower()] = t["id"]
+        else:
+            body = {"op": "project.add", "name": a.project.strip(), "blurb": a.blurb}
+            if parent:
+                body["parent"] = parent["id"]
+            changes.append(body)
+            ref = "$0"
+        added = skipped = 0
+        for it in items:
+            key = it["title"].lower()
+            if key in by_title:
+                parent_ref = by_title[key]; skipped += 1
+            else:
+                changes.append({"op": "task.add", "project": ref, "title": it["title"], "notes": it["notes"]})
+                parent_ref = f"${len(changes) - 1}"; added += 1
+            for sb in it["subs"]:
+                if not parent_ref.startswith("$") and (parent_ref, sb["title"].lower()) in open_titles:
+                    skipped += 1; continue
+                changes.append({"op": "task.add", "parent": parent_ref, "title": sb["title"], "notes": sb["notes"]}); added += 1
+        if len(changes) > 100:
+            die(f"{len(changes)} changes; a setup holds at most 100: split the outline")
+        if not changes:
+            print(f"nothing to add ({skipped} already open)")
+            return
+        r = call("POST", {}, {"op": "batch", "changes": changes})
+        pid = r["results"][0]["id"] if ref == "$0" else ref
+        print(f"{'made' if ref == '$0' else 'kept'} project {pid}; added {added} task(s)" + (f", skipped {skipped} already open" if skipped else ""))
+        return
+
+
+if __name__ == "__main__":
+    main()
