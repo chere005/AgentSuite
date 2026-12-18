@@ -42,6 +42,10 @@ class TaskmindTests(unittest.TestCase):
             tm.find_project(nested, "Notes")
         with self.assertRaisesRegex(SystemExit, "no project"):
             tm.find_project(PROJECTS, "Missing")
+        slashed = PROJECTS + [{"id": "io", "name": "I/O", "parent": "dev", "path": "Development / I/O"}]
+        self.assertEqual(tm.find_project(slashed, "I/O")["id"], "io", "a name with a slash is found by name")
+        self.assertEqual(tm.find_project(slashed, "development / i/o")["id"], "io", "and by its path")
+        self.assertEqual(tm.find_project(slashed, "Development/CalMind")["id"], "cal", "loose slashes still work")
 
     def test_task_by_ticket_id_and_title_prefers_open(self):
         tasks = [{"id": "a", "title": "Ship", "status": "done", "ticket": 7},
@@ -111,6 +115,46 @@ class TaskmindTests(unittest.TestCase):
             with patch.object(sys, "argv", ["taskmind", "done", "A"]):
                 tm.main()
         self.assertEqual(calls[-1], {"op": "batch", "changes": [{"op": "task.update", "id": "a", "fields": {"status": "done"}}]})
+
+
+    def test_setup_resolves_id_and_refuses_a_path_it_would_make_as_a_name(self):
+        calls = []
+
+        def fake(method, query, body=None):
+            calls.append(body)
+            if query.get("tasks") == "0":
+                return {"ok": True, "projects": PROJECTS}
+            if method == "GET":
+                return {"ok": True, "me": "sean", "projects": PROJECTS, "tasks": []}
+            return {"ok": True, "results": [{"id": "x"}] * len(body["changes"])}
+
+        with patch.object(tm, "call", fake), patch("builtins.print"):
+            with patch.object(sys, "stdin", io.StringIO("One\n")), patch.object(sys, "argv", ["taskmind", "setup", "cal"]):
+                tm.main()
+            self.assertEqual(calls[-1]["changes"], [{"op": "task.add", "project": "cal", "title": "One", "notes": ""}])
+            with patch.object(sys, "stdin", io.StringIO("One\n")), patch.object(sys, "argv", ["taskmind", "setup", "Development/New"]):
+                with self.assertRaisesRegex(SystemExit, "--parent"):
+                    tm.main()
+            with patch.object(sys, "stdin", io.StringIO("One\n")), patch.object(sys, "argv", ["taskmind", "setup", "New", "--parent", "CalMind"]):
+                tm.main()
+            self.assertEqual(calls[-1]["changes"][0], {"op": "project.add", "name": "New", "blurb": "", "parent": "cal"})
+
+    def test_sub_of_looks_only_inside_the_named_project(self):
+        seen = []
+
+        def fake(method, query, body=None):
+            seen.append((query, body))
+            if query.get("tasks") == "0":
+                return {"ok": True, "projects": PROJECTS}
+            if method == "GET":
+                return {"ok": True, "tasks": [{"id": "in", "project": "cal", "parent": "", "title": "Parent", "status": "todo"}]}
+            return {"ok": True, "id": "new"}
+
+        with patch.object(tm, "call", fake), patch("builtins.print"), \
+                patch.object(sys, "argv", ["taskmind", "add", "CalMind", "Child", "--sub-of", "Parent"]):
+            tm.main()
+        self.assertEqual(seen[1][0].get("project"), "cal")
+        self.assertEqual(seen[-1][1]["parent"], "in")
 
 
 if __name__ == "__main__":

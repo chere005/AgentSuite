@@ -111,12 +111,25 @@ def projects() -> list:
     return state(tasks="0")["projects"]
 
 
+def norm(s: str) -> str:
+    """A name or path compared loosely: any case, any spacing around slashes."""
+    return re.sub(r"\s*/\s*", " / ", s.strip()).lower()
+
+
+def project_hits(projects: list, ref: str) -> list:
+    """Projects a reference names: an id, then an exact path or name (names may hold a slash), then the same with loose slashes."""
+    raw = ref.strip().lower()
+    for test in (lambda p: p["id"] == ref.strip(),
+                 lambda p: p["path"].lower() == raw, lambda p: p["name"].lower() == raw,
+                 lambda p: norm(p["path"]) == norm(ref), lambda p: norm(p["name"]) == norm(ref)):
+        hits = [p for p in projects if test(p)]
+        if hits:
+            return hits
+    return []
+
+
 def find_project(projects: list, ref: str) -> dict:
-    key = re.sub(r"\s*/\s*", " / ", ref.strip()).lower()
-    for p in projects:
-        if p["id"] == ref:
-            return p
-    hits = [p for p in projects if p["path"].lower() == key] or [p for p in projects if p["name"].lower() == key]
+    hits = project_hits(projects, ref)
     if len(hits) == 1:
         return hits[0]
     if not hits:
@@ -263,10 +276,12 @@ def main() -> None:
 
     if a.cmd == "add":
         body = {"op": "task.add", "title": a.title, "notes": a.notes}
-        if a.sub_of:
-            body["parent"] = find_task(a.sub_of)["id"]
+        proj = find_project(projects(), a.project)
+        if a.sub_of:   # the task it goes under, looked for only in the project named (and its subprojects)
+            inside = state(status="all", project=proj["id"])["tasks"]
+            body["parent"] = find_task(a.sub_of, [t for t in inside if not t.get("parent")])["id"]
         else:
-            body["project"] = find_project(projects(), a.project)["id"]
+            body["project"] = proj["id"]
         if a.priority:
             body["priority"] = a.priority
         if a.due:
@@ -320,10 +335,12 @@ def main() -> None:
         items = parse_outline(text)
         known = projects()
         parent = find_project(known, a.parent) if a.parent else None
-        want = ((parent["path"] + " / ") if parent else "") + a.project.strip()
-        hits = [pr for pr in known if pr["path"].lower() == want.lower()]
-        if not hits and not parent:
-            hits = [pr for pr in known if pr["name"].lower() == a.project.strip().lower()]
+        if parent:
+            hits = [pr for pr in known if pr.get("parent") == parent["id"] and pr["name"].lower() == a.project.strip().lower()]
+        else:
+            hits = project_hits(known, a.project)
+        if not hits and not parent and "/" in a.project:
+            die(f"no project {a.project!r}; to make one inside another, give its name and --parent")
         if len(hits) > 1:
             die(f"{a.project!r} names several projects; use --parent or a path: " + "; ".join(pr["path"] for pr in hits))
         changes, open_titles, by_title = [], set(), {}
