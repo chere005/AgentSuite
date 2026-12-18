@@ -55,6 +55,7 @@ Shared baseline for Sean's repositories. A project's own `AGENTS.md` adds local 
 
 - TaskMind holds user outcomes.
 - Never add, close or change TaskMind projects, tasks, tickets or proposals as part of other work; only a change Sean asks for in the conversation: projects and tasks with `tools/taskmind`, ticket proposals with `tools/todo`. Leave Deferred items alone.
+- Use the TaskMind agent API at https://seancheren.com/taskmind/agent.php with the bearer token in `~/.config/seancheren/taskmind-agent-token` (`tools/taskmind` wraps it).
 
 ## This file
 
