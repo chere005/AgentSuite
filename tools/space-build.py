@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check the build image (SPACE, else Big Music's ClaudeDev) or run a command from a worktree inside it."""
+"""Check Claude's build image on Big Music (CLAUDIO folder) or run a command from a worktree inside it."""
 
 import os
 from pathlib import Path
@@ -8,12 +8,12 @@ import subprocess
 import sys
 
 # (drive, image on the drive, mount point of its APFS volume), in order of preference.
-# Big Music's ClaudeDev image is the standing fallback when SPACE is not mounted.
 AREAS = [
-    (Path("/Volumes/SPACE"), "build-assets/SpaceDevelopment.sparsebundle", Path.home() / "Library/Developer/SpaceDevelopment"),
+    (Path("/Volumes/Big Music"), "CLAUDIO/ClaudeDev.sparsebundle", Path.home() / "Library/Developer/ClaudeDev"),
+    # Temporary: the image's old folder, removed after the rename to CLAUDIO.
     (Path("/Volumes/Big Music"), "ClaudeDev/ClaudeDev.sparsebundle", Path.home() / "Library/Developer/ClaudeDev"),
 ]
-SPACE, IMAGE, BUILD = AREAS[0][0], AREAS[0][1], AREAS[0][2]
+DRIVE, IMAGE, BUILD = AREAS[0]
 DIRECTORIES = {
     "GRADLE_USER_HOME": "caches/gradle",
     "npm_config_cache": "caches/npm",
@@ -28,9 +28,9 @@ def read_plist(*command):
 
 
 def verify_volume():
-    image = SPACE / IMAGE
-    if not SPACE.is_mount() or not image.exists() or image.resolve(strict=True) != image:
-        raise ValueError(f"expected a mounted {SPACE.name} with {image}")
+    image = DRIVE / IMAGE
+    if not DRIVE.is_mount() or not image.exists() or image.resolve(strict=True) != image:
+        raise ValueError(f"expected a mounted {DRIVE.name} with {image}")
     volume = read_plist("/usr/sbin/diskutil", "info", "-plist", str(BUILD))
     device = volume.get("DeviceNode")
     if (not device or volume.get("MountPoint") != str(BUILD) or volume.get("FilesystemType") != "apfs"
@@ -73,11 +73,11 @@ def session_environment():
 
 def choose_area():
     """Use the area the command starts in; otherwise the first one that verifies."""
-    global SPACE, IMAGE, BUILD
+    global DRIVE, IMAGE, BUILD
     cwd = Path.cwd().resolve()
     ordered = sorted(AREAS, key=lambda area: not cwd.is_relative_to(area[2]))
     errors = []
-    for SPACE, IMAGE, BUILD in ordered:
+    for DRIVE, IMAGE, BUILD in ordered:
         try:
             verify_volume()
             return
@@ -97,7 +97,7 @@ def main(args):
         choose_area()
         check_directories()
         if args == ["--check"]:
-            print(f"Verified writable {SPACE.name} build volume at {BUILD}")
+            print(f"Verified writable build volume {DRIVE / IMAGE} at {BUILD}")
         else:
             command = args[1:]
             os.execvpe(command[0], command, session_environment())

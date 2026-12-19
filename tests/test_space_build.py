@@ -14,15 +14,24 @@ space = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(space)
 
 
+class AreaTests(unittest.TestCase):
+    def test_claudio_first_then_the_old_folder_on_one_mount_point(self):
+        build = Path.home() / "Library/Developer/ClaudeDev"
+        self.assertEqual(space.AREAS, [
+            (Path("/Volumes/Big Music"), "CLAUDIO/ClaudeDev.sparsebundle", build),
+            (Path("/Volumes/Big Music"), "ClaudeDev/ClaudeDev.sparsebundle", build),
+        ])
+
+
 class SpaceBuildTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name).resolve()
-        self.drive = self.root / "SPACE"
-        self.image = self.drive / "build-assets/SpaceDevelopment.sparsebundle"
+        self.drive = self.root / "Big Music"
+        self.image = self.drive / "CLAUDIO/ClaudeDev.sparsebundle"
         self.image.mkdir(parents=True)
-        self.build = self.root / "Build Area"
+        self.build = self.root / "ClaudeDev"
         self.worktree = self.build / "worktree"
         self.worktree.mkdir(parents=True)
         self.volume = {"DeviceNode": "/dev/disk7s1", "MountPoint": str(self.build),
@@ -35,7 +44,7 @@ class SpaceBuildTests(unittest.TestCase):
             self.addCleanup(context.stop)
             return context.start()
 
-        self.areas = [(self.drive, "build-assets/SpaceDevelopment.sparsebundle", self.build)]
+        self.areas = [(self.drive, "CLAUDIO/ClaudeDev.sparsebundle", self.build)]
         mock(space, "AREAS", new=self.areas)
         self.mount_set = {self.drive}
         mock(Path, "is_mount", autospec=True, side_effect=lambda path: path in self.mount_set)
@@ -82,7 +91,7 @@ class SpaceBuildTests(unittest.TestCase):
             self.rejected()
 
     def test_command_rejects_a_sibling_with_the_same_prefix(self):
-        outside = self.root / "Build Area copy"
+        outside = self.root / "ClaudeDev copy"
         outside.mkdir()
         self.cwd.return_value = outside
         self.rejected()
@@ -123,50 +132,36 @@ class SpaceBuildTests(unittest.TestCase):
 
 
 class FallbackTests(SpaceBuildTests):
+    """The image's old Big Music folder, used until it is renamed to CLAUDIO."""
+
     def setUp(self):
         super().setUp()
-        self.backup_drive = self.root / "Big Music"
-        self.backup_image = self.backup_drive / "ClaudeDev/ClaudeDev.sparsebundle"
-        self.backup_image.mkdir(parents=True)
-        self.backup_build = self.root / "ClaudeDev"
-        self.backup_build.mkdir()
-        self.areas.append((self.backup_drive, "ClaudeDev/ClaudeDev.sparsebundle", self.backup_build))
-        self.volumes = {str(self.build): self.volume, str(self.backup_build): {
-            "DeviceNode": "/dev/disk8s1", "MountPoint": str(self.backup_build), "Writable": True, "FilesystemType": "apfs"}}
-        self.attachments = [self.attachment, {"image-path": str(self.backup_image), "system-entities": [
-            {"dev-entry": "/dev/disk8s1", "mount-point": str(self.backup_build)}]}]
+        self.old_image = self.drive / "ClaudeDev/ClaudeDev.sparsebundle"
+        self.old_image.mkdir(parents=True)
+        self.areas.append((self.drive, "ClaudeDev/ClaudeDev.sparsebundle", self.build))
 
-    def plist(self, command, **kwargs):
-        if command[:3] == ("/usr/sbin/diskutil", "info", "-plist"):
-            return plistlib.dumps(self.volumes[command[3]])
-        return plistlib.dumps({"images": self.attachments})
+    def attach(self, image):
+        self.attachment["image-path"] = str(image)
 
-    def mounts(self, *roots):
-        self.mount_set.clear()
-        self.mount_set.update(roots)
-
-    def test_uses_big_music_when_space_is_absent(self):
-        self.mounts(self.backup_drive)
+    def test_uses_the_old_folder_before_the_rename(self):
+        self.image.rmdir()
+        self.attach(self.old_image)
         self.cwd.return_value = self.root
         self.assertEqual(space.main(["--check"]), 0)
-        self.assertEqual(space.BUILD, self.backup_build)
+        self.assertEqual(space.DRIVE / space.IMAGE, self.old_image)
 
-    def test_prefers_space_when_both_are_mounted(self):
-        self.mounts(self.drive, self.backup_drive)
-        self.cwd.return_value = self.root
-        self.assertEqual(space.main(["--check"]), 0)
-        self.assertEqual(space.BUILD, self.build)
-
-    def test_a_worktree_on_big_music_stays_on_big_music_when_space_is_back(self):
-        self.mounts(self.drive, self.backup_drive)
-        worktree = self.backup_build / "worktree"
-        worktree.mkdir()
-        self.cwd.return_value = worktree
+    def test_prefers_claudio_after_the_rename(self):
+        self.old_image.rmdir()
         self.assertEqual(space.main(["--", "build"]), 0)
-        self.assertEqual(space.BUILD, self.backup_build)
-        self.assertTrue((self.backup_build / "tmp").is_dir())
+        self.assertEqual(space.DRIVE / space.IMAGE, self.image)
+        self.assertTrue((self.build / "tmp").is_dir())
 
-    def test_neither_drive_mounted_stops_before_writing(self):
-        self.mounts()
+    def test_old_folder_attached_while_claudio_exists(self):
+        self.attach(self.old_image)
+        self.assertEqual(space.main(["--", "build"]), 0)
+        self.assertEqual(space.DRIVE / space.IMAGE, self.old_image)
+
+    def test_neither_image_present_stops_before_writing(self):
+        self.image.rmdir()
+        self.old_image.rmdir()
         self.rejected()
-        self.assertFalse((self.backup_build / "tmp").exists())
