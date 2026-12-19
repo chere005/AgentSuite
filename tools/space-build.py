@@ -65,6 +65,9 @@ def session_environment():
         path.mkdir(mode=0o700, parents=True, exist_ok=True)
         env[key] = str(path)
     env["GRADLE_OPTS"] = (env.get("GRADLE_OPTS", "") + " -Dorg.gradle.daemon=false").strip()
+    # A Command Line Tools SDKROOT pairs that SDK's Swift with Xcode's swiftc and breaks Swift builds.
+    if env.get("SDKROOT", "").startswith("/Library/Developer/CommandLineTools/"):
+        del env["SDKROOT"]
     return env
 
 
