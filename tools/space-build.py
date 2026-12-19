@@ -10,8 +10,6 @@ import sys
 # (drive, image on the drive, mount point of its APFS volume), in order of preference.
 AREAS = [
     (Path("/Volumes/Big Music"), "CLAUDIO/ClaudeDev.sparsebundle", Path.home() / "Library/Developer/ClaudeDev"),
-    # Temporary: the image's old folder, removed after the rename to CLAUDIO.
-    (Path("/Volumes/Big Music"), "ClaudeDev/ClaudeDev.sparsebundle", Path.home() / "Library/Developer/ClaudeDev"),
 ]
 DRIVE, IMAGE, BUILD = AREAS[0]
 DIRECTORIES = {

@@ -15,11 +15,10 @@ spec.loader.exec_module(space)
 
 
 class AreaTests(unittest.TestCase):
-    def test_claudio_first_then_the_old_folder_on_one_mount_point(self):
+    def test_only_the_claudio_image(self):
         build = Path.home() / "Library/Developer/ClaudeDev"
         self.assertEqual(space.AREAS, [
             (Path("/Volumes/Big Music"), "CLAUDIO/ClaudeDev.sparsebundle", build),
-            (Path("/Volumes/Big Music"), "ClaudeDev/ClaudeDev.sparsebundle", build),
         ])
 
 
@@ -131,37 +130,7 @@ class SpaceBuildTests(unittest.TestCase):
         self.execute.assert_not_called()
 
 
-class FallbackTests(SpaceBuildTests):
-    """The image's old Big Music folder, used until it is renamed to CLAUDIO."""
-
-    def setUp(self):
-        super().setUp()
-        self.old_image = self.drive / "ClaudeDev/ClaudeDev.sparsebundle"
-        self.old_image.mkdir(parents=True)
-        self.areas.append((self.drive, "ClaudeDev/ClaudeDev.sparsebundle", self.build))
-
-    def attach(self, image):
-        self.attachment["image-path"] = str(image)
-
-    def test_uses_the_old_folder_before_the_rename(self):
+class MissingImageTests(SpaceBuildTests):
+    def test_no_image_stops_before_writing(self):
         self.image.rmdir()
-        self.attach(self.old_image)
-        self.cwd.return_value = self.root
-        self.assertEqual(space.main(["--check"]), 0)
-        self.assertEqual(space.DRIVE / space.IMAGE, self.old_image)
-
-    def test_prefers_claudio_after_the_rename(self):
-        self.old_image.rmdir()
-        self.assertEqual(space.main(["--", "build"]), 0)
-        self.assertEqual(space.DRIVE / space.IMAGE, self.image)
-        self.assertTrue((self.build / "tmp").is_dir())
-
-    def test_old_folder_attached_while_claudio_exists(self):
-        self.attach(self.old_image)
-        self.assertEqual(space.main(["--", "build"]), 0)
-        self.assertEqual(space.DRIVE / space.IMAGE, self.old_image)
-
-    def test_neither_image_present_stops_before_writing(self):
-        self.image.rmdir()
-        self.old_image.rmdir()
         self.rejected()
