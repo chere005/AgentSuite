@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check Claude's build image on Big Music (CLAUDIO folder) or run a command from a worktree inside it."""
+"""Check Claude's local build image or run a command from a worktree inside it."""
 
 import os
 from pathlib import Path
@@ -7,9 +7,9 @@ import plistlib
 import subprocess
 import sys
 
-# (drive, image on the drive, mount point of its APFS volume), in order of preference.
+# (folder, image in it, mount point of its APFS volume), in order of preference.
 AREAS = [
-    (Path("/Volumes/Big Music"), "CLAUDIO/ClaudeDev.sparsebundle", Path.home() / "Library/Developer/ClaudeDev"),
+    (Path.home() / "Library/Developer", "ClaudeDev.sparsebundle", Path.home() / "Library/Developer/ClaudeDev"),
 ]
 DRIVE, IMAGE, BUILD = AREAS[0]
 DIRECTORIES = {
@@ -27,8 +27,8 @@ def read_plist(*command):
 
 def verify_volume():
     image = DRIVE / IMAGE
-    if not DRIVE.is_mount() or not image.exists() or image.resolve(strict=True) != image:
-        raise ValueError(f"expected a mounted {DRIVE.name} with {image}")
+    if not image.exists() or image.resolve(strict=True) != image:
+        raise ValueError(f"expected the build image {image}")
     volume = read_plist("/usr/sbin/diskutil", "info", "-plist", str(BUILD))
     device = volume.get("DeviceNode")
     if (not device or volume.get("MountPoint") != str(BUILD) or volume.get("FilesystemType") != "apfs"

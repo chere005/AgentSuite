@@ -15,10 +15,10 @@ spec.loader.exec_module(space)
 
 
 class AreaTests(unittest.TestCase):
-    def test_only_the_claudio_image(self):
+    def test_only_the_local_image(self):
         build = Path.home() / "Library/Developer/ClaudeDev"
         self.assertEqual(space.AREAS, [
-            (Path("/Volumes/Big Music"), "CLAUDIO/ClaudeDev.sparsebundle", build),
+            (Path.home() / "Library/Developer", "ClaudeDev.sparsebundle", build),
         ])
 
 
@@ -27,8 +27,8 @@ class SpaceBuildTests(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name).resolve()
-        self.drive = self.root / "Big Music"
-        self.image = self.drive / "CLAUDIO/ClaudeDev.sparsebundle"
+        self.drive = self.root / "Developer"
+        self.image = self.drive / "ClaudeDev.sparsebundle"
         self.image.mkdir(parents=True)
         self.build = self.root / "ClaudeDev"
         self.worktree = self.build / "worktree"
@@ -43,10 +43,8 @@ class SpaceBuildTests(unittest.TestCase):
             self.addCleanup(context.stop)
             return context.start()
 
-        self.areas = [(self.drive, "CLAUDIO/ClaudeDev.sparsebundle", self.build)]
+        self.areas = [(self.drive, "ClaudeDev.sparsebundle", self.build)]
         mock(space, "AREAS", new=self.areas)
-        self.mount_set = {self.drive}
-        mock(Path, "is_mount", autospec=True, side_effect=lambda path: path in self.mount_set)
         self.cwd = mock(Path, "cwd", return_value=self.worktree)
         self.probe = mock(subprocess, "check_output", side_effect=self.plist)
         self.execute = mock(os, "execvpe")
@@ -71,11 +69,7 @@ class SpaceBuildTests(unittest.TestCase):
         self.execute.assert_not_called()
         self.assertEqual(list(self.build.iterdir()), [self.worktree])
 
-    def test_mount_and_probe_failures_stop_before_writing(self):
-        self.mount_set.clear()
-        self.rejected()
-        self.probe.assert_not_called()
-        self.mount_set.add(self.drive)
+    def test_probe_failures_stop_before_writing(self):
         self.probe.side_effect = subprocess.CalledProcessError(1, "diskutil")
         self.rejected()
 

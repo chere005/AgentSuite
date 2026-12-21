@@ -26,13 +26,14 @@ python3 tools/install.py codex ~/.codex      # materialize global guidance; --ch
 ```sh
 python3 -B tools/check.py                         # offline checks: guidance, skills, links, bootstrap, tests
 python3 -B tools/check-agent-baselines.py <repo>   # check this checkout's shared references; --write repairs
+python3 -B tools/stale-assets.py                  # build output of projects idle for 24 hours (read-only)
 python3 tools/check-workflows.py <repo>          # quiet-CI contract
 python3 tools/check-palette.py <app>            # palette/palette.json: format, contrast (--json, --template)
-python3 tools/space-build.py --check             # verify the macOS build image in Big Music's CLAUDIO folder
+python3 tools/space-build.py --check             # verify the macOS local build image
 python3 tools/todo list <Repo>                   # TaskMind tickets (read; add/done only when Sean asks for that ticket change)
 python3 tools/taskmind tasks [Project]           # TaskMind projects/tasks: setup, add, done, status, comment (only when Sean asks)
 ```
 
-On macOS, run `space-build.py -- <command> [args...]` from a checkout on the build volume: the image in Big Music's `CLAUDIO` folder, attached at `~/Library/Developer/ClaudeDev`. It checks the backing image and cache paths, sets temporary and cache directories for that command and disables the persistent Gradle daemon. The project’s build lane still takes its usual lock.
+On macOS, run `space-build.py -- <command> [args...]` from a checkout on the build volume: the local image, attached at `~/Library/Developer/ClaudeDev`. It checks the backing image and cache paths, sets temporary and cache directories for that command and disables the persistent Gradle daemon. The project’s build lane still takes its usual lock.
 
 `tools/todo` reads `TODO_TOKEN` or `~/.config/seancheren/todo-token`. `tools/taskmind` reads `TASKMIND_AGENT_TOKEN` or `~/.config/seancheren/taskmind-agent-token` and acts as Sean through the board's own permission checks; `tools/taskmind --help` lists the commands and the outline format `setup` takes. `python3 -B tools/check.py` must pass before a push.
