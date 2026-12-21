@@ -13,6 +13,6 @@ Read the target repository's deployment instructions and the site's current pane
 - Select the site's PHP version deliberately. Custom settings use `/home/conf/php.ini`; CLI PHP selection is separate. Check the current realm rather than maintaining a hardcoded version list here.
 - Check alias/TLS state in the member panel. Verify the actual HTTPS response after changes; do not assume a successful upload proves the served site changed.
 
-Read [database notes](references/databases.md) for managed MySQL and [scheduled tasks](references/scheduled-tasks.md) for periodic or persistent work.
+Read [safe deploys](references/safe-deploys.md) before writing or changing a deploy script, [database notes](references/databases.md) for managed MySQL and [scheduled tasks](references/scheduled-tasks.md) for periodic or persistent work.
 
 Host facts checked against the [NFSN FAQ](https://faq.nearlyfreespeech.net/), [database support](https://faq.nearlyfreespeech.net/section/technology/sql) and [PHP CLI selection](https://faq.nearlyfreespeech.net/full/phpversion), 2026-10-22. Recheck the panel and official docs before acting on changeable host behavior.
