@@ -44,6 +44,8 @@ Shared baseline for Sean's repositories. A project's own `AGENTS.md` adds local 
 ## Shared server
 
 - An always-on Mac shares storage and runs work for every machine. Before working on it, read the private guidance on it; its hosts, addresses, people and rules never go in a public repo.
+- It is the canonical build machine: every build, signing and release lane runs there. Another Mac builds only when the server cannot be reached, and says so in its handoff.
+- Sign every Mac build with the consolidated Developer ID Application identity (issued December 2026) and no other.
 - Run there over SSH what this machine cannot: checks that need macOS or a POSIX shell, and an authorized release lane. Push the branch, fast-forward `main` in the server's clean checkout, run the checks, then the lane. If the checkout is dirty or on another branch, use a worktree.
 - Claim shared queued work before starting: push the claim first, so no two agents take it.
 - Name shared storage by its share name, never a mount path. Keep Git repositories off exFAT and network drives. No build, service or handoff may depend on a machine that can be off.
