@@ -40,6 +40,7 @@ Shared baseline for Sean's repositories. A project's own `AGENTS.md` adds local 
 - Use the project's own lane; with none, its documented build and release procedure.
 - Every release bumps the minor version (x.Y.0) unless Sean says otherwise.
 - Every macOS release ships Apple Silicon and Intel builds, and the update feed serves both; a lane that still builds Apple Silicon only gains Intel at its next release. Windows and Linux architectures are unchanged.
+- Every app that updates itself checks for a new version when it opens and at least once a day while it runs, by the clock: timers stop while a computer sleeps.
 
 ## Shared server
 
