@@ -1,0 +1,103 @@
+// Runs in the page: lists every rounded box that is on screen, in device pixels, for meter.mjs.
+// Returned as a string by web.mjs; keep it free of imports.
+(() => {
+  const k = window.devicePixelRatio, vw = window.innerWidth, vh = window.innerHeight;
+  const seenIds = (window.__roundSeen ||= new WeakMap());
+  let next = (window.__roundNext ||= 1);
+  const boxes = [], problems = [], notes = { pseudo: 0 };
+  const rgba = (s) => { const m = /rgba?\(([^)]+)\)/.exec(s || ''); if (!m) return null; const p = m[1].split(/[\s,\/]+/).filter(Boolean).map(parseFloat); return [p[0], p[1], p[2], p.length > 3 ? p[3] : 1]; };
+  const path = (el) => {
+    const parts = [];
+    for (let e = el; e && e.nodeType === 1 && parts.length < 4; e = e.parentElement) {
+      const id = e.getAttribute('data-testid') || e.id;
+      let s = e.tagName.toLowerCase() + (id ? `#${id}` : '');
+      if (!id && e.classList.length && !/^(css-|r-)/.test(e.classList[0])) s += '.' + e.classList[0];
+      parts.unshift(s); if (id) break;
+    }
+    const text = (el.innerText || el.getAttribute('aria-label') || '').trim().replace(/\s+/g, ' ').slice(0, 30);
+    return parts.join(' > ') + (text ? ` "${text}"` : '');
+  };
+  const opacityOf = (el) => { let o = 1; for (let e = el; e && e.nodeType === 1; e = e.parentElement) o *= parseFloat(getComputedStyle(e).opacity); return o; };
+  // The part of a corner the meter reads has to be this element's own, on screen and not covered.
+  const owns = (el, x, y) => { if (x < 1 || y < 1 || x > vw - 1 || y > vh - 1) return false; const hit = document.elementFromPoint(x, y); return !!hit && (hit === el || el.contains(hit)); };
+  const cornersShown = (el, b, inset) => {
+    const pts = [[b.x + b.r[0], b.y + b.r[0], 225], [b.x + b.w - b.r[1], b.y + b.r[1], 315], [b.x + b.w - b.r[2], b.y + b.h - b.r[2], 45], [b.x + b.r[3], b.y + b.h - b.r[3], 135]];
+    return pts.map(([cx, cy, a], i) => { const d = Math.max(0, b.r[i] - inset), t = a * Math.PI / 180; return owns(el, cx + Math.cos(t) * d, cy + Math.sin(t) * d) && cx - b.r[i] >= 3 / k && cy - b.r[i] >= 3 / k && cx + b.r[i] <= vw - 3 / k && cy + b.r[i] <= vh - 3 / k; });
+  };
+  const push = (el, kind, css, extra) => {
+    // css: box in CSS px. Everything the meter gets is in device px.
+    const b = { ...extra, kind, name: path(el) + (kind === 'border' || kind === 'fill' ? '' : ` (${kind})`), x: css.x * k, y: css.y * k, w: css.w * k, h: css.h * k, r: css.r.map((v) => v * k), stroke: (css.stroke || 0) * k, opacity: opacityOf(el) };
+    b.id = seenIds.get(el) + ':' + kind;
+    boxes.push(b);
+  };
+
+  const style = document.createElement('style');
+  style.textContent = '*{pointer-events:auto !important}';
+  document.documentElement.appendChild(style);
+  try {
+    for (const el of document.querySelectorAll('body *')) {
+      const s = getComputedStyle(el);
+      if (s.display === 'none' || s.visibility !== 'visible') continue;
+      if (el.closest('[data-round-skip]')) continue;
+      const rect = el.getBoundingClientRect();
+      if (rect.width < 6 || rect.height < 6 || rect.bottom < 0 || rect.top > vh || rect.right < 0 || rect.left > vw) continue;
+      if (!seenIds.has(el)) seenIds.set(el, next++);
+      for (const pseudo of ['::before', '::after']) { const p = getComputedStyle(el, pseudo); if (p.content !== 'none' && parseFloat(p.borderTopLeftRadius) > 0 && (parseFloat(p.borderTopWidth) > 0 || rgba(p.backgroundColor)?.[3] > 0)) notes.pseudo++; }
+
+      if (/pixelated|crisp-edges/.test(s.imageRendering) && (el instanceof HTMLImageElement || el instanceof HTMLCanvasElement || s.backgroundImage !== 'none'))
+        problems.push({ name: path(el), id: seenIds.get(el) + ':rendering', problem: `image-rendering: ${s.imageRendering} draws this without smoothing` });
+      if (el instanceof HTMLCanvasElement && el.width && rect.width * k >= 16 && el.width < rect.width * k * 0.98)
+        problems.push({ name: path(el), id: seenIds.get(el) + ':canvas', problem: `canvas holds ${el.width} px but is shown ${Math.round(rect.width * k)} device px wide: size its backing store by devicePixelRatio` });
+      if (el instanceof HTMLImageElement && el.complete && el.naturalWidth && rect.width * k >= 16 && !/\.svg(\?|#|$)|^data:image\/svg/i.test(el.currentSrc) && el.naturalWidth < rect.width * k * 0.95 && s.objectFit !== 'none')
+        problems.push({ name: path(el), id: seenIds.get(el) + ':bitmap', problem: `bitmap is ${el.naturalWidth} px wide but shown ${Math.round(rect.width * k)} device px wide: use a vector or a larger image` });
+
+      if (el instanceof SVGElement) {
+        const tag = el.tagName.toLowerCase();
+        if (tag !== 'rect' && tag !== 'circle') continue;
+        const m = el.getScreenCTM(); if (!m || Math.abs(m.b) > 1e-3 || Math.abs(m.c) > 1e-3 || Math.abs(m.a - m.d) > 1e-3) continue;
+        const sc = m.a, sw = s.stroke !== 'none' ? parseFloat(s.strokeWidth) * sc : 0, stroke = sw ? rgba(s.stroke) : null, fill = s.fill !== 'none' ? rgba(s.fill) : null;
+        const r = tag === 'circle' ? rect.width / 2 : Math.min(parseFloat(s.rx) || 0, parseFloat(s.ry) || parseFloat(s.rx) || 0) * sc;
+        if (!(r > 0) || (stroke && !/^(none|)$/.test(s.strokeDasharray))) continue;
+        const css = { x: rect.x - sw / 2, y: rect.y - sw / 2, w: rect.width + sw, h: rect.height + sw, r: [0, 0, 0, 0].map(() => r + sw / 2), stroke: sw };
+        const shown = cornersShown(el, { ...css }, sw ? sw / 2 : 1);
+        push(el, sw ? 'border' : 'fill', css, { strokeColor: stroke?.slice(0, 3), strokeAlpha: (stroke?.[3] ?? 1) * parseFloat(s.strokeOpacity || 1), fill: fill && [fill[0], fill[1], fill[2], fill[3] * parseFloat(s.fillOpacity || 1)], shown });
+        continue;
+      }
+      if (!(el instanceof HTMLElement)) continue;
+      const sx = el.offsetWidth ? rect.width / el.offsetWidth : 1, sy = el.offsetHeight ? rect.height / el.offsetHeight : 1;
+      const tf = s.transform !== 'none' ? s.transform.match(/matrix\(([^)]+)\)/) : null;
+      if (Math.abs(sx - sy) > 0.02 || (tf && (Math.abs(parseFloat(tf[1].split(',')[1])) > 1e-3))) continue;   // stretched or turned
+      const rad = [s.borderTopLeftRadius, s.borderTopRightRadius, s.borderBottomRightRadius, s.borderBottomLeftRadius].map((v) => { const [a, b] = v.split(' '); const pct = (t, of) => (t.endsWith('%') ? parseFloat(t) / 100 * of : parseFloat(t)); return Math.min(pct(a, el.offsetWidth), pct(b || a, el.offsetHeight)) * sx; })
+        .map((v) => Math.min(v, rect.width / 2, rect.height / 2));
+      if (!rad.some((v) => v > 0)) continue;
+      const bg = rgba(s.backgroundColor), plain = s.backgroundImage === 'none';
+      const fill = plain ? bg : null;
+      const widths = [s.borderTopWidth, s.borderRightWidth, s.borderBottomWidth, s.borderLeftWidth].map(parseFloat);
+      const colors = [s.borderTopColor, s.borderRightColor, s.borderBottomColor, s.borderLeftColor];
+      const styles = [s.borderTopStyle, s.borderRightStyle, s.borderBottomStyle, s.borderLeftStyle];
+      const even = widths.every((v) => v === widths[0]) && colors.every((v) => v === colors[0]) && styles.every((v) => v === 'solid');
+      const bc = rgba(colors[0]);
+      const base = { x: rect.x, y: rect.y, w: rect.width, h: rect.height, r: rad };
+      if (even && widths[0] > 0 && bc && bc[3] > 0.02) {
+        const bw = widths[0] * sx;
+        push(el, 'border', { ...base, stroke: bw }, { strokeColor: bc.slice(0, 3), strokeAlpha: bc[3], fill: plain ? fill : undefined, unknownFill: !plain, shown: cornersShown(el, base, bw / 2) });
+      } else if ((bg && bg[3] > 0.02) || !plain || el instanceof HTMLImageElement) {
+        push(el, 'fill', base, { shown: cornersShown(el, base, 1) });
+      }
+      // Rings drawn as shadows or outlines.
+      const bwEven = even ? widths[0] * sx : 0;
+      for (const m of (s.boxShadow === 'none' ? '' : s.boxShadow).split(/,(?![^(]*\))/)) {
+        const col = rgba(m), nums = m.replace(/rgba?\([^)]*\)/, '').trim().split(/\s+/).filter((t) => /px$/.test(t)).map(parseFloat);
+        if (!col || col[3] <= 0.02 || nums.length < 4 || nums[0] || nums[1] || nums[2] || !(nums[3] > 0)) continue;
+        const sp = nums[3] * sx;
+        if (/inset/.test(m)) { const css = { x: rect.x + bwEven, y: rect.y + bwEven, w: rect.width - 2 * bwEven, h: rect.height - 2 * bwEven, r: rad.map((v) => Math.max(0, v - bwEven)), stroke: sp }; push(el, 'inset ring', css, { strokeColor: col.slice(0, 3), strokeAlpha: col[3], fill: plain ? fill : undefined, unknownFill: !plain, shown: cornersShown(el, css, sp / 2) }); }
+        else { const css = { x: rect.x - sp, y: rect.y - sp, w: rect.width + 2 * sp, h: rect.height + 2 * sp, r: rad.map((v) => (v > 0 ? v + sp : 0)), stroke: sp }; push(el, 'ring', css, { strokeColor: col.slice(0, 3), strokeAlpha: col[3], fill: null, shown: cornersShown(el, base, 1) }); }
+      }
+      if (s.outlineStyle === 'solid' && parseFloat(s.outlineWidth) > 0) {
+        const col = rgba(s.outlineColor), ow = parseFloat(s.outlineWidth) * sx, off = Math.max(0, parseFloat(s.outlineOffset) || 0) * sx, g = ow + off;
+        if (col && col[3] > 0.02) push(el, 'outline', { x: rect.x - g, y: rect.y - g, w: rect.width + 2 * g, h: rect.height + 2 * g, r: rad.map((v) => (v > 0 ? v + g : 0)), stroke: ow }, { strokeColor: col.slice(0, 3), strokeAlpha: col[3], fill: null, shown: cornersShown(el, base, 1) });
+      }
+    }
+  } finally { style.remove(); window.__roundNext = next; }
+  return { boxes, problems, notes, dpr: k, vw, vh, scrollH: document.documentElement.scrollHeight };
+})()
