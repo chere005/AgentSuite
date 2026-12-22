@@ -7,6 +7,7 @@
 | [bootstrap](bootstrap/SKILL.md) | Machine setup with the bundled bootstrap script |
 | [make-deployment](make-deployment/SKILL.md) | GitHub Releases with installer builds, safe preflight, and release-lane integration |
 | [electron-desktop](electron-desktop/SKILL.md) | Electron main/preload/renderer security, IPC, packaging and desktop tests (written here; no well-rated public Electron skill exists) |
+| [discord-to-notemind](discord-to-notemind/SKILL.md) | DiscordToNoteMind: copy a Discord channel, images included, into a NoteMind notepad (Windows) |
 
 Vendored from well-rated public sources, unchanged, each with `SOURCE.md` (repository and pinned commit) and its license. Re-vendor to update; do not edit in place.
 
