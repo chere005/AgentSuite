@@ -26,6 +26,7 @@ Sean has sent back pixelated rounded corners many times. No UI work is done, and
 
   Below 200% scale the outline is 2 CSS px (2 to 3 device px); from 200% up it is 1 CSS px (2 or more device px). Do not use 1.5px: browsers round border widths down to whole device pixels. The same goes for `outline` and for rings drawn with `box-shadow`.
 - **React Native for web.** The same variable, through the app's shared style layer: `borderWidth: RING`, where `RING` is `'var(--ring)'` on web and `1` on iOS and Android. Never a bare `borderWidth: 1` on a box with a radius.
+- **Layout after the change.** Below 200% scale each outlined box grows by 1 px a side. Search for code that adds up sizes with a literal border (`+ 2`, row pitches, scroll budgets, children placed from a bordered box) and give it the real width; MindSuite's `src/ring.ts` has `useRingPx()` for this, and `ringPad(n)` for padding that shrinks as the outline grows, so the box keeps its size. Then run the project's layout tests at 1x: a card that no longer fits by 2 px is a defect of the change, not of the test.
 - **Canvas.** Size the backing store by `devicePixelRatio` and redraw when it changes. Stroke rounded shapes at `max(1, 2 / devicePixelRatio)` CSS px or more.
 - **SVG.** No `shape-rendering: crispEdges` on anything curved. Outlines of rounded shapes follow the same two-device-pixel rule.
 - **Godot.** See [tools/round-check/godot/README.md](tools/round-check/godot/README.md).

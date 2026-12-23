@@ -5,7 +5,16 @@
   const seenIds = (window.__roundSeen ||= new WeakMap());
   let next = (window.__roundNext ||= 1);
   const boxes = [], problems = [], notes = { pseudo: 0 };
-  const rgba = (s) => { const m = /rgba?\(([^)]+)\)/.exec(s || ''); if (!m) return null; const p = m[1].split(/[\s,\/]+/).filter(Boolean).map(parseFloat); return [p[0], p[1], p[2], p.length > 3 ? p[3] : 1]; };
+  // color-mix(), oklch() and friends compute to color(srgb ...) and the like: a 1px canvas turns any of them into sRGB.
+  const COLOUR = /(?:rgba?|color|oklab|oklch|lab|lch|hsla?|hwb)\([^)]*\)/;
+  let ink = null;
+  const rgba = (s) => {
+    const m = COLOUR.exec(s || ''); if (!m) return null;
+    if (/^rgba?/.test(m[0])) { const p = m[0].slice(m[0].indexOf('(') + 1, -1).split(/[\s,\/]+/).filter(Boolean).map(parseFloat); return [p[0], p[1], p[2], p.length > 3 ? p[3] : 1]; }
+    ink ||= Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true });
+    ink.clearRect(0, 0, 1, 1); ink.fillStyle = '#000'; ink.fillStyle = m[0]; ink.fillRect(0, 0, 1, 1);
+    const d = ink.getImageData(0, 0, 1, 1).data; return [d[0], d[1], d[2], d[3] / 255];
+  };
   const path = (el) => {
     const parts = [];
     for (let e = el; e && e.nodeType === 1 && parts.length < 4; e = e.parentElement) {
@@ -27,7 +36,7 @@
   const push = (el, kind, css, extra) => {
     // css: box in CSS px. Everything the meter gets is in device px.
     const b = { ...extra, kind, name: path(el) + (kind === 'border' || kind === 'fill' ? '' : ` (${kind})`), x: css.x * k, y: css.y * k, w: css.w * k, h: css.h * k, r: css.r.map((v) => v * k), stroke: (css.stroke || 0) * k, opacity: opacityOf(el) };
-    b.id = seenIds.get(el) + ':' + kind;
+    b.id = seenIds.get(el) + ':' + kind + (extra.sides ? extra.sides.map(Number).join('') : '');
     boxes.push(b);
   };
 
@@ -80,25 +89,41 @@
       const styles = [s.borderTopStyle, s.borderRightStyle, s.borderBottomStyle, s.borderLeftStyle];
       const even = widths.every((v) => v === widths[0]) && colors.every((v) => v === colors[0]) && styles.every((v) => v === 'solid');
       const bc = rgba(colors[0]);
+      const shadows = (s.boxShadow === 'none' ? '' : s.boxShadow).split(/,(?![^(]*\))/).map((m) => {
+        const col = rgba(m), nums = m.replace(COLOUR, '').trim().split(/\s+/).filter((t) => /px$/.test(t)).map(parseFloat);
+        return col && col[3] > 0.02 && nums.length >= 4 && !nums[0] && !nums[1] && !nums[2] && nums[3] > 0 ? { col, sp: nums[3] * sx, inset: /inset/.test(m) } : null;
+      }).filter(Boolean);
       const base = { x: rect.x, y: rect.y, w: rect.width, h: rect.height, r: rad };
       if (even && widths[0] > 0 && bc && bc[3] > 0.02) {
         const bw = widths[0] * sx;
-        push(el, 'border', { ...base, stroke: bw }, { strokeColor: bc.slice(0, 3), strokeAlpha: bc[3], fill: plain ? fill : undefined, unknownFill: !plain, shown: cornersShown(el, base, bw / 2) });
-      } else if ((bg && bg[3] > 0.02) || !plain || el instanceof HTMLImageElement) {
-        push(el, 'fill', base, { shown: cornersShown(el, base, 1) });
+        // A solid ring of the border's own colour, touching it, is one outline with it.
+        const same = (ring) => ring && bc[3] > 0.99 && ring.col[3] > 0.99 && ring.col.every((v, i) => Math.abs(v - bc[i]) < 1);
+        const out = shadows.find((r) => !r.inset), inn = shadows.find((r) => r.inset);
+        const so = same(out) ? out.sp : 0, si = same(inn) ? inn.sp : 0;
+        if (so) shadows.splice(shadows.indexOf(out), 1);
+        if (si) shadows.splice(shadows.indexOf(inn), 1);
+        push(el, 'border', { x: base.x - so, y: base.y - so, w: base.w + 2 * so, h: base.h + 2 * so, r: rad.map((v) => (v > 0 ? v + so : 0)), stroke: bw + so + si }, { strokeColor: bc.slice(0, 3), strokeAlpha: bc[3], fill: plain ? fill : undefined, unknownFill: !plain, shown: cornersShown(el, base, bw / 2) });
+      } else {
+        // Sides that differ (a stripe down the left, say): a corner is judged only where its two sides are alike.
+        const line = [0, 1, 2, 3].map((i) => { const c = rgba(colors[i]); return widths[i] > 0 && styles[i] !== 'none' && c && c[3] > 0.02 ? `${styles[i]} ${widths[i]} ${colors[i]}` : ''; });
+        const pairs = [[0, 3], [0, 1], [2, 1], [2, 3]], on = cornersShown(el, base, 1);
+        for (const kind of new Set(line)) {
+          const shown = pairs.map(([a, b], i) => on[i] && line[a] === kind && line[b] === kind);
+          if (!shown.some(Boolean)) continue;
+          if (!kind) { if ((bg && bg[3] > 0.02) || !plain || el instanceof HTMLImageElement) push(el, 'fill', base, { shown, fill: plain && bg ? bg : undefined }); continue; }
+          const i = line.indexOf(kind), c = rgba(colors[i]);
+          if (styles[i] === 'solid') push(el, 'border', { ...base, stroke: widths[i] * sx }, { strokeColor: c.slice(0, 3), strokeAlpha: c[3], fill: plain ? fill : undefined, unknownFill: !plain, sides: line.map((l) => l === kind), shown });
+        }
       }
       // Rings drawn as shadows or outlines.
       const bwEven = even ? widths[0] * sx : 0;
-      for (const m of (s.boxShadow === 'none' ? '' : s.boxShadow).split(/,(?![^(]*\))/)) {
-        const col = rgba(m), nums = m.replace(/rgba?\([^)]*\)/, '').trim().split(/\s+/).filter((t) => /px$/.test(t)).map(parseFloat);
-        if (!col || col[3] <= 0.02 || nums.length < 4 || nums[0] || nums[1] || nums[2] || !(nums[3] > 0)) continue;
-        const sp = nums[3] * sx;
-        if (/inset/.test(m)) { const css = { x: rect.x + bwEven, y: rect.y + bwEven, w: rect.width - 2 * bwEven, h: rect.height - 2 * bwEven, r: rad.map((v) => Math.max(0, v - bwEven)), stroke: sp }; push(el, 'inset ring', css, { strokeColor: col.slice(0, 3), strokeAlpha: col[3], fill: plain ? fill : undefined, unknownFill: !plain, shown: cornersShown(el, css, sp / 2) }); }
+      for (const { col, sp, inset } of shadows) {
+        if (inset) { const css = { x: rect.x + bwEven, y: rect.y + bwEven, w: rect.width - 2 * bwEven, h: rect.height - 2 * bwEven, r: rad.map((v) => Math.max(0, v - bwEven)), stroke: sp }; push(el, 'inset ring', css, { strokeColor: col.slice(0, 3), strokeAlpha: col[3], fill: plain ? fill : undefined, unknownFill: !plain, shown: cornersShown(el, css, sp / 2) }); }
         else { const css = { x: rect.x - sp, y: rect.y - sp, w: rect.width + 2 * sp, h: rect.height + 2 * sp, r: rad.map((v) => (v > 0 ? v + sp : 0)), stroke: sp }; push(el, 'ring', css, { strokeColor: col.slice(0, 3), strokeAlpha: col[3], fill: null, shown: cornersShown(el, base, 1) }); }
       }
       if (s.outlineStyle === 'solid' && parseFloat(s.outlineWidth) > 0) {
-        const col = rgba(s.outlineColor), ow = parseFloat(s.outlineWidth) * sx, off = Math.max(0, parseFloat(s.outlineOffset) || 0) * sx, g = ow + off;
-        if (col && col[3] > 0.02) push(el, 'outline', { x: rect.x - g, y: rect.y - g, w: rect.width + 2 * g, h: rect.height + 2 * g, r: rad.map((v) => (v > 0 ? v + g : 0)), stroke: ow }, { strokeColor: col.slice(0, 3), strokeAlpha: col[3], fill: null, shown: cornersShown(el, base, 1) });
+        const col = rgba(s.outlineColor), ow = parseFloat(s.outlineWidth) * sx, off = (parseFloat(s.outlineOffset) || 0) * sx, g = ow + off;   // a negative offset draws it inside the box
+        if (col && col[3] > 0.02) push(el, 'outline', { x: rect.x - g, y: rect.y - g, w: rect.width + 2 * g, h: rect.height + 2 * g, r: rad.map((v) => (v > 0 ? Math.max(0, v + g) : 0)), stroke: ow }, { strokeColor: col.slice(0, 3), strokeAlpha: col[3], fill: null, shown: cornersShown(el, base, 1) });
       }
     }
   } finally { style.remove(); window.__roundNext = next; }

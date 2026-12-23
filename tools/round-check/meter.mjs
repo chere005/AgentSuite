@@ -19,10 +19,10 @@ export const LIMITS = {
   minRadius: 5,        // corners smaller than this have no curve to judge
   binRadius: 12,       // ... and only larger ones are also judged stretch by stretch
   visible: 6,          // CIE76 colour difference below which a line cannot be seen against its ground
-  arcInk: 1.3,         // least ink on a curve, in device pixels of full-strength line
+  arcInk: 1.2,         // least ink on a curve, in device pixels of full-strength line (a 1px outline has 0.5 to 0.9, a 2px one 1.24 or more wherever it falls on the pixels)
   arcToStraight: 0.6,  // a curve carries at least this share of its straight edges' ink
   arcBin: 0.45,        // ... and no 10 degree stretch of it falls below this share
-  softMin: 0.3,        // softness of an anti-aliased edge is about 0.7; none at all is 0
+  softMin: 0.2,        // softness of an anti-aliased edge is about 0.7, down to 0.27 on a small dot; none at all is 0
   softMax: 1.5,        // a stretched bitmap is 2 or more
 };
 
@@ -122,6 +122,7 @@ export function measure(img, box, limits = LIMITS) {
       ['right', y + radii[1] + 2, y + h - radii[2] - 2, (t) => [x + w, t], [-1, 0]],
     ];
     for (const [side, from, to, point, inward] of runs) {
+      if (box.sides && !box.sides[['top', 'right', 'bottom', 'left'].indexOf(side)]) continue;   // sides drawn another way
       const a = Math.ceil(from), b = Math.floor(to);
       if (b - a < 4) continue;
       const steps = []; for (let t = a; t < b; t++) steps.push(t + 0.5);
@@ -185,7 +186,9 @@ export function measure(img, box, limits = LIMITS) {
       }
       return null;
     };
-    const outAt = settle(1, 0.5), innAt = settle(-sw - 1, -0.5);
+    const outAt = settle(1, 0.5); let innAt = settle(-sw - 1, -0.5);
+    // A picture that nearly touches the curve leaves no room to read the fill beside it: use the known fill.
+    if (!sw && box.fill && outAt && (!innAt || innAt.d < -2.5)) innAt = { d: -1, colour: toL(mix(toS(outAt.colour), box.fill, (box.fill[3] ?? 1) * (box.opacity ?? 1))) };
     const out = outAt?.colour, inn = innAt?.colour;
     if (!out || !inn) { result.skipped.push(`${where}: something else is drawn over this corner`); return; }
     if (outAt.d > 2) { result.skipped.push(`${where}: a neighbour sits too close to read this corner at this scale`); return; }

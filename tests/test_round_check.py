@@ -81,6 +81,17 @@ class RoundCheckTests(unittest.TestCase):
         code, out = self.judge(picture(0), 0)
         self.assertEqual(code, 0, out)
 
+    def test_picture_close_to_a_filled_curve_is_not_blur(self):
+        self.assertEqual(self.judge(self.with_picture(1), 0)[0], 0)
+        code, out = self.judge(self.with_picture(2), 0)
+        self.assertEqual(code, 1, out)
+
+    @staticmethod
+    def with_picture(zoom):
+        """The filled shape holding a dark picture that ends 2 px inside its curve."""
+        b, rows = BOX, picture(0, zoom=zoom)
+        return [[(0, 0, 40) if inside(x + 0.5, y + 0.5, b["x"] + 2, b["y"] + 2, b["w"] - 4, b["h"] - 4, b["r"] - 2) else p for x, p in enumerate(row)] for y, row in enumerate(rows)]
+
     def test_nothing_measured_is_not_a_pass(self):
         flat = [[GROUND] * W for _ in range(H)]
         code, out = self.judge(flat, 2)
