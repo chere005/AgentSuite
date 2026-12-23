@@ -218,7 +218,8 @@ export function measure(img, box, limits = LIMITS) {
       const each = bins.map((v) => v / per);
       corner.ink = each.reduce((a, v) => a + v, 0) / each.length;
       corner.least = Math.min(...each);
-      const base = result.straight ?? sw;
+      // More ink than the outline is wide is something beside the edge (a shadow, a letter, the box's own fill), not outline.
+      const base = Math.min(result.straight ?? sw, sw + 0.3);
       corner.share = base ? corner.ink / base : null;
       if (corner.ink < limits.arcInk) result.problems.push(`${where}: the outline's curve has ${corner.ink.toFixed(2)} px of ink; a curve needs ${limits.arcInk} or it breaks up (draw outlines at least 2 device pixels wide)`);
       else if (corner.share !== null && corner.share < limits.arcToStraight) result.problems.push(`${where}: the outline is thinner on the curve (${corner.ink.toFixed(2)} px) than on its straight edges (${base.toFixed(2)} px)`);
