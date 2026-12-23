@@ -5,6 +5,7 @@ The shared `AGENTS.md`, skills and tools for Sean's repos. A personal project bu
 - [AGENTS.md](AGENTS.md): the working agreements every project loads.
 - [ci.md](ci.md): the quiet-CI contract for GitHub Actions.
 - [palettes.md](palettes.md): the light/dark colour palette every app keeps, and how it is checked.
+- [lists.md](lists.md): how pages of folders, sections and items are laid out, in indents, text sizes and circles.
 - [skills/](skills/README.md): shared and vendored skills.
 
 Needs Python 3.10+; the checks also need Bash and Node.

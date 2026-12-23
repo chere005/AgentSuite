@@ -1,0 +1,41 @@
+# List layout
+
+How a page of folders, sections and items is laid out, in every app. Settled with Sean on 2026-12-23 from before and after mockups of the MindSuite list pages.
+
+## Indents
+
+Each level sits one small step inside the one above it. An item never starts to the left of its section's name.
+
+Distances are CSS pixels at the default text size, measured from the folder's arrow center.
+
+| Part | Position |
+| --- | --- |
+| Section arrow, center | 9 right of the folder arrow |
+| Section name, left edge | 12 right of its own arrow |
+| Item name, left edge | 6 right of the section name |
+| Item circle or dot, center | exactly under the section arrow |
+
+- With a color dot between a heading's arrow and its name, the dot's center is 15 to 16 right of the arrow and the name starts 26 to 30 right of it. Items still start 6 right of the name.
+- A hidden control, such as a drag grip, never takes up space that pushes a heading or an item in.
+- Subitems step in from their parent item by the project's own amount.
+
+## Text
+
+Folder, section and item differ by one size each, so the order reads without big jumps.
+
+| | Folder | Section | Item |
+| --- | --- | --- | --- |
+| Computer | 19 | 18 | 17 |
+| Phone | 20 | 19 | 18 |
+
+- Folder and section names are semibold; item names are regular weight.
+- Side panels and dense lists may use smaller text, but a heading is still never smaller than its items unless it is a quiet gray label.
+
+## Circles and boxes
+
+- A circle that marks an item done or picked is as tall as the capital letters beside it: 12 for 17 px text, 13 for 18, 11 for 16, with a 2 px outline. It scales with the text setting.
+- Its middle matches the middle of the capital letters, not the middle of the line box, which is about half a pixel lower. Measure it on the rendered page.
+- A square tick box in a checklist is 15 beside 18 px text.
+- Only the drawing shrinks. The area that takes a tap stays as large as it was, and neighboring areas do not overlap.
+- Exception: a circle that selects several rows for a bulk action (AcctMind) keeps its 18 px size and is centered top to bottom on its whole row, second line included.
+- Large circles that are themselves the page's buttons, such as CalMind's daily habit ticks, keep their size.
