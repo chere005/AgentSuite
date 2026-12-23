@@ -29,9 +29,34 @@
   const opacityOf = (el) => { let o = 1; for (let e = el; e && e.nodeType === 1; e = e.parentElement) o *= parseFloat(getComputedStyle(e).opacity); return o; };
   // The part of a corner the meter reads has to be this element's own, on screen and not covered.
   const owns = (el, x, y) => { if (x < 1 || y < 1 || x > vw - 1 || y > vh - 1) return false; const hit = document.elementFromPoint(x, y); return !!hit && (hit === el || el.contains(hit)); };
+  // Can scrolling still bring this hidden point of an element into view? Then it is only passing the edge of its scroll box, or
+  // passing under a bar that sticks there. What a container cuts off for good, or covers at the end of the scroll, is a defect.
+  const passing = (el, x, y) => {
+    const more = (e) => { const s = getComputedStyle(e), root = e === document.scrollingElement, can = (o) => (root ? !/hidden|clip/.test(o) : /auto|scroll/.test(o));
+      return { top: can(s.overflowY) && e.scrollTop > 0.5, bottom: can(s.overflowY) && e.scrollTop + e.clientHeight < e.scrollHeight - 1, left: can(s.overflowX) && e.scrollLeft > 0.5, right: can(s.overflowX) && e.scrollLeft + e.clientWidth < e.scrollWidth - 1 }; };
+    const moves = { top: false, bottom: false, left: false, right: false };
+    let pos = getComputedStyle(el).position;
+    for (let e = el.parentElement; e && e !== document.body && e !== document.documentElement && pos !== 'fixed'; e = e.parentElement) {
+      const s = getComputedStyle(e);
+      if (pos === 'absolute' && s.position === 'static' && s.transform === 'none') continue;
+      pos = s.position;
+      if (s.overflowX === 'visible' && s.overflowY === 'visible') continue;
+      const r = e.getBoundingClientRect(), z = e.offsetWidth ? r.width / e.offsetWidth : 1, l = r.x + e.clientLeft * z, t = r.y + e.clientTop * z, m = more(e);
+      const beyond = [y < t && 'top', y > t + e.clientHeight * z && 'bottom', x < l && 'left', x > l + e.clientWidth * z && 'right'].filter(Boolean);
+      if (beyond.length) return beyond.every((side) => m[side]);
+      for (const side in m) moves[side] ||= m[side];
+    }
+    if (pos !== 'fixed' && document.scrollingElement) { const m = more(document.scrollingElement); for (const side in m) moves[side] ||= m[side]; }
+    for (let c = document.elementFromPoint(x, y); c && !c.contains(el); c = c.parentElement) {
+      const s = getComputedStyle(c), r = c.getBoundingClientRect();
+      if (s.position === 'sticky') return ['top', 'bottom', 'left', 'right'].some((side) => s[side] !== 'auto' && moves[side]);
+      if (s.position === 'fixed') return moves[r.y + r.height / 2 < vh / 2 ? 'top' : 'bottom'];
+    }
+    return false;
+  };
   const cornersShown = (el, b, inset) => {
     const pts = [[b.x + b.r[0], b.y + b.r[0], 225], [b.x + b.w - b.r[1], b.y + b.r[1], 315], [b.x + b.w - b.r[2], b.y + b.h - b.r[2], 45], [b.x + b.r[3], b.y + b.h - b.r[3], 135]];
-    return pts.map(([cx, cy, a], i) => { const d = Math.max(0, b.r[i] - inset), t = a * Math.PI / 180; return owns(el, cx + Math.cos(t) * d, cy + Math.sin(t) * d) && cx - b.r[i] >= 3 / k && cy - b.r[i] >= 3 / k && cx + b.r[i] <= vw - 3 / k && cy + b.r[i] <= vh - 3 / k; });
+    return pts.map(([cx, cy, a], i) => { const d = Math.max(0, b.r[i] - inset), on = (deg) => [cx + Math.cos(deg * Math.PI / 180) * d, cy + Math.sin(deg * Math.PI / 180) * d]; return owns(el, ...on(a)) && [a - 30, a + 30].every((deg) => owns(el, ...on(deg)) || !passing(el, ...on(deg))) && cx - b.r[i] >= 3 / k && cy - b.r[i] >= 3 / k && cx + b.r[i] <= vw - 3 / k && cy + b.r[i] <= vh - 3 / k; });
   };
   const push = (el, kind, css, extra) => {
     // css: box in CSS px. Everything the meter gets is in device px.
@@ -47,7 +72,7 @@
   // An outline or ring outside its box is cut when a container that clips ends right at the box.
   // Not judged where the container can still scroll that way: there the box is only passing the edge.
   const cutBy = (el, box, ring) => {
-    let pos = getComputedStyle(el).position;
+    let pos = getComputedStyle(el).position; const gone = new Set();
     for (let e = el.parentElement; e && e !== document.body && e !== document.documentElement && pos !== 'fixed'; e = e.parentElement) {
       const s = getComputedStyle(e);
       if (pos === 'absolute' && s.position === 'static' && s.transform === 'none') continue;   // not its containing block: does not clip it
@@ -58,8 +83,9 @@
       const over = [['top', s.overflowY, t - box.y, t - ring.y, e.scrollTop > 0.5], ['left', s.overflowX, l - box.x, l - ring.x, e.scrollLeft > 0.5],
         ['bottom', s.overflowY, box.y + box.h - B, ring.y + ring.h - B, e.scrollTop + e.clientHeight < e.scrollHeight - 1 && !/hidden|clip/.test(s.overflowY)],
         ['right', s.overflowX, box.x + box.w - R, ring.x + ring.w - R, e.scrollLeft + e.clientWidth < e.scrollWidth - 1 && !/hidden|clip/.test(s.overflowX)]];
-      const cut = over.filter(([, o, inBox, inRing, more]) => o !== 'visible' && !more && inBox * k < 0.6 && inRing * k > 0.6);
+      const cut = over.filter(([side, o, inBox, inRing, more]) => !gone.has(side) && o !== 'visible' && !more && inBox * k < 0.6 && inRing * k > 0.6);
       if (cut.length) return { sides: cut.map((c) => c[0]).join(', '), px: Math.max(...cut.map((c) => c[3])) * k, by: path(e).replace(/ "[^"]*"$/, '') };
+      for (const [side, o, inBox] of over) if (o !== 'visible' && inBox * k >= 0.6) gone.add(side);   // that side is out of sight in here already: a box further out cuts nothing that shows
     }
     return null;
   };
