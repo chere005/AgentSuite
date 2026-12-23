@@ -189,7 +189,12 @@ export function measure(img, box, limits = LIMITS) {
     const outAt = settle(1, 0.5); let innAt = settle(-sw - 1, -0.5);
     // A picture that nearly touches the curve leaves no room to read the fill beside it: use the known fill.
     const known = !sw && (box.stripes?.[i] || ((!innAt || innAt.d < -2.5) && box.fill));
-    if (known && outAt) innAt = { d: -1, colour: toL(mix(toS(outAt.colour), known, (known[3] ?? 1) * (box.opacity ?? 1))) };
+    if (known && outAt) {
+      const colour = toL(mix(toS(outAt.colour), known, (known[3] ?? 1) * (box.opacity ?? 1))), edge = ringAt(-1)?.colour;
+      // ... unless a picture covers that fill right up to the curve: then the curve is the picture's, in its own colour.
+      const c = edge ? cover(edge, outAt.colour, colour) : 0, blend = outAt.colour.map((v, k) => v + (colour[k] - v) * c);
+      if (box.stripes?.[i] || !edge || seen(edge, blend) < limits.visible) innAt = { d: -1, colour };
+    }
     const out = outAt?.colour, inn = innAt?.colour;
     if (!out || !inn) { result.skipped.push(`${where}: something else is drawn over this corner`); return; }
     if (outAt.d > 2) { result.skipped.push(`${where}: a neighbour sits too close to read this corner at this scale`); return; }
@@ -233,19 +238,22 @@ export function measure(img, box, limits = LIMITS) {
         const rel = ((Math.atan2(dy, dx) * 180 / Math.PI - start) % 360 + 360) % 360;
         if (rel < 15 || rel >= 75) continue;
         const p = at(X + 0.5, Y + 0.5); if (!p) continue;
-        const c = cover(p, out, shape); near.push([d - e, 4 * c * (1 - c)]);
+        const c = cover(p, out, shape); near.push([d - e, 4 * c * (1 - c), c >= 0.5]);
       }
-      let soft = 0;
+      // A blur blends as much on the box's side of the middle as on the ground's. Blending on the ground's side alone is a
+      // second ground there (a pale track on a card), so blur counts twice the side that has less.
+      let soft = 0, blur = 0;
       const inward = sw > 0 && e === r ? Math.min(1.5, sw / 2) : Math.min(1.5, -innAt.d - (r - e));   // further in is the outline's inner edge, or what the box holds
       for (let shift = -1.5; shift <= 1.5; shift += 0.5) {
-        let sum = 0;
-        for (const [d, v] of near) if (d - shift >= -inward && d - shift <= 1.5 && d <= outAt.d + r - e) sum += v;   // past outAt.d is a neighbour's edge
-        soft = Math.max(soft, sum);
+        let sum = 0, own = 0;
+        for (const [d, v, mostly] of near) if (d - shift >= -inward && d - shift <= 1.5 && d <= outAt.d + r - e) { sum += v; if (mostly) own += v; }   // past outAt.d is a neighbour's edge
+        soft = Math.max(soft, sum); blur = Math.max(blur, 2 * Math.min(own, sum - own));
       }
       corner.soft = soft / (e * 60 * Math.PI / 180);
+      corner.blur = blur / (e * 60 * Math.PI / 180);
       const thin = sw > 0 && sw < 5;   // an outline's inner edge can fall in the same pixels; its ink is judged above
       if (corner.soft < limits.softMin) result.problems.push(`${where}: the curve is hard-edged (softness ${corner.soft.toFixed(2)}): drawn without anti-aliasing, or a bitmap scaled up`);
-      else if (!thin && corner.soft > limits.softMax) result.problems.push(`${where}: the curve is blurred (softness ${corner.soft.toFixed(2)}): a bitmap drawn above its own resolution`);
+      else if (!thin && corner.blur > limits.softMax) result.problems.push(`${where}: the curve is blurred (softness ${corner.blur.toFixed(2)}): a bitmap drawn above its own resolution`);
     } else if (!ringShows) return;
     result.corners.push(corner);
   });
