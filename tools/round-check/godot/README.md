@@ -49,7 +49,9 @@ Never edit `run.sh` while a run is going: bash reads it as it goes.
 - **`draw_circle`, `draw_arc`, `draw_polyline` without `antialiased`**: softness 0.00, hard steps. An anti-aliased
   arc 1.0 wide reads 0.98 px, 1.5 reads 1.45, 2.0 reads 1.95. Fix: `antialiased = true` and width at least 2.
 - **Fractional positions.** A box at x = 10.6 spreads each edge over two pixel rows. Fix: round the rect to whole
-  device pixels when the item draws upright and unscaled (`Style.snap`).
+  device pixels when the item draws upright and unscaled (`Style.snap`). Godot itself draws a Control from a whole
+  pixel (`gui/common/snap_controls_to_pixels`) while `get_global_transform_with_canvas()` still gives the fraction:
+  round the item's origin first, or a control its layout put at x = 10.4 is spread all the same.
 - **A scaled draw transform shrinks the soft edge.** `anti_aliasing_size` is in the item's units: drawn under
   `draw_set_transform` at 0.4 the edge is 0.4 px and reads as hard (softness 0.22 to 0.27). Fix:
   `anti_aliasing_size = 1.0 / that scale`, and `corner_detail` from the radius in device pixels. The window's
@@ -62,6 +64,12 @@ Never edit `run.sh` while a run is going: bash reads it as it goes.
   as an outline-only box, or inset the fill by the outline's width.
 - **A square texture under a rounded frame**: its corners show outside the curve. Fix: draw it as a rounded
   polygon with UVs, 1 px inside the frame so the frame's outline covers the polygon's hard edge.
+- **A square fill or grid line in the corner of a rounded outline** (a board's corner cell): it shows outside the
+  curve, and the meter does not report it, so look at the picture. Fix: keep it inside the box less the outline's
+  width (GameMind's `Style.within`).
+- **Outlines a pixel apart or on top of each other** (low list rows, a chosen cell beside its board's outline, a
+  second rim inside a small card): each passes by itself. Look for them in the smallest window at 100%, and keep
+  3 pixels between, or leave the inner one out.
 - **Generated icon textures** (16 px dots, arrows) stretched by a content scale of 2. Fix: make the image at
   `16 * ceil(scale)` pixels and `set_size_override(Vector2i(16, 16))`.
 - Not found in these projects, still linted: stretch mode `viewport`, `allow_hidpi=false`, `anti_aliasing = false`.

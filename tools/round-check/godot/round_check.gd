@@ -143,7 +143,10 @@ static func shoot(tree: SceneTree, label: String, notes: Variant = null, style_f
 
 # From a CanvasItem's coordinates to pixels of the frame.
 static func _to_image(item: CanvasItem) -> Transform2D:
-	return _view_to_image(item.get_viewport()) * item.get_global_transform_with_canvas()
+	var t := item.get_global_transform_with_canvas()
+	if item is Control and item.get_viewport().gui_snap_controls_to_pixels:
+		t.origin = t.origin.round()  # Godot draws a Control from a whole pixel, wherever its layout put it
+	return _view_to_image(item.get_viewport()) * t
 
 # From a viewport's coordinates to pixels of the frame.
 static func _view_to_image(view: Viewport) -> Transform2D:
