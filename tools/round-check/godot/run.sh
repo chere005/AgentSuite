@@ -39,7 +39,7 @@ command -v node >/dev/null || { echo "node is needed to measure the shots" >&2; 
 
 status=0
 if [ -n "$lint" ]; then
-  py=python3; command -v python3 >/dev/null || py="py -X utf8"
+  py=python3; python3 -c "" >/dev/null 2>&1 || py="py -X utf8"  # Windows has a python3 that only opens the Store
   $py -B "$here/lint.py" "$project" || status=1
 fi
 
