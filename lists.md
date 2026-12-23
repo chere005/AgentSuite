@@ -33,9 +33,9 @@ Folder, section and item differ by one size each, so the order reads without big
 
 ## Circles and boxes
 
-- A circle that marks an item done or picked is as tall as the capital letters beside it: 12 for 17 px text, 13 for 18, 11 for 16, with a 2 px outline. It scales with the text setting.
+- A circle that marks an item done or picked is as tall as the capital letters beside it: 12 for 17 px text, 13 for 18, 11 or 12 for 16, with a 2 px outline. It scales with the text setting.
 - Its middle matches the middle of the capital letters, not the middle of the line box, which is about half a pixel lower. Measure it on the rendered page.
 - A square tick box in a checklist is 15 beside 18 px text.
 - Only the drawing shrinks. The area that takes a tap stays as large as it was, and neighboring areas do not overlap.
-- Exception: a circle that selects several rows for a bulk action (AcctMind) keeps its 18 px size and is centered top to bottom on its whole row, second line included.
+- Exception: a circle that selects several rows for a bulk action (AcctMind) keeps the size it had (18 px in Budget, 16 in Transactions) and is centered top to bottom on its whole row, second line included.
 - Large circles that are themselves the page's buttons, such as CalMind's daily habit ticks, keep their size.
