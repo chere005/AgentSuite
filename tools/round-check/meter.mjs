@@ -224,23 +224,25 @@ export function measure(img, box, limits = LIMITS) {
       // Only the pixels the curve itself passes through: what lies further in belongs to the box.
       // Browsers place a box's edge on a whole pixel, so the curve may sit up to a pixel or so from
       // where layout puts it: take the nearest position where an edge is found.
+      // An outline too faint to see on its ground shows no curve of its own: what is seen is the fill's, at the outline's inner edge.
+      const e = sw > 0 && shape === inn ? Math.max(1, r - sw) : r;
       const near = [];
       for (let Y = Math.floor(cy - span); Y <= Math.ceil(cy + span); Y++) for (let X = Math.floor(cx - span); X <= Math.ceil(cx + span); X++) {
         const dx = X + 0.5 - cx, dy = Y + 0.5 - cy, d = Math.hypot(dx, dy);
-        if (Math.abs(d - r) > 3) continue;
+        if (Math.abs(d - e) > 3) continue;
         const rel = ((Math.atan2(dy, dx) * 180 / Math.PI - start) % 360 + 360) % 360;
         if (rel < 15 || rel >= 75) continue;
         const p = at(X + 0.5, Y + 0.5); if (!p) continue;
-        const c = cover(p, out, shape); near.push([d - r, 4 * c * (1 - c)]);
+        const c = cover(p, out, shape); near.push([d - e, 4 * c * (1 - c)]);
       }
       let soft = 0;
-      const inward = sw > 0 ? Math.min(1.5, sw / 2) : Math.min(1.5, -innAt.d);   // further in is the outline's inner edge, or what the box holds
+      const inward = sw > 0 && e === r ? Math.min(1.5, sw / 2) : Math.min(1.5, -innAt.d - (r - e));   // further in is the outline's inner edge, or what the box holds
       for (let shift = -1.5; shift <= 1.5; shift += 0.5) {
         let sum = 0;
-        for (const [d, v] of near) if (d - shift >= -inward && d - shift <= 1.5 && d <= outAt.d) sum += v;   // past outAt.d is a neighbour's edge
+        for (const [d, v] of near) if (d - shift >= -inward && d - shift <= 1.5 && d <= outAt.d + r - e) sum += v;   // past outAt.d is a neighbour's edge
         soft = Math.max(soft, sum);
       }
-      corner.soft = soft / (r * 60 * Math.PI / 180);
+      corner.soft = soft / (e * 60 * Math.PI / 180);
       const thin = sw > 0 && sw < 5;   // an outline's inner edge can fall in the same pixels; its ink is judged above
       if (corner.soft < limits.softMin) result.problems.push(`${where}: the curve is hard-edged (softness ${corner.soft.toFixed(2)}): drawn without anti-aliasing, or a bitmap scaled up`);
       else if (!thin && corner.soft > limits.softMax) result.problems.push(`${where}: the curve is blurred (softness ${corner.soft.toFixed(2)}): a bitmap drawn above its own resolution`);
