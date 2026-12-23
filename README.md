@@ -29,6 +29,7 @@ python3 -B tools/check-agent-baselines.py <repo>   # check this checkout's share
 python3 -B tools/stale-assets.py                  # build output of projects idle for 24 hours (read-only)
 python3 tools/check-workflows.py <repo>          # quiet-CI contract
 python3 tools/check-palette.py <app>            # palette/palette.json: format, contrast (--json, --template)
+node tools/round-check/web.mjs <url>             # rounded corners measured at every display scale (rounded.md; measure.mjs for screenshots, godot/ for Godot)
 python3 tools/space-build.py --check             # verify the macOS local build image
 python3 tools/todo list <Repo>                   # TaskMind tickets (read; add/done only when Sean asks for that ticket change)
 python3 tools/taskmind tasks [Project]           # TaskMind projects/tasks: setup, add, done, status, comment (only when Sean asks)

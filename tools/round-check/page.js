@@ -58,6 +58,9 @@
         const sc = m.a, sw = s.stroke !== 'none' ? parseFloat(s.strokeWidth) * sc : 0, stroke = sw ? rgba(s.stroke) : null, fill = s.fill !== 'none' ? rgba(s.fill) : null;
         const r = tag === 'circle' ? rect.width / 2 : Math.min(parseFloat(s.rx) || 0, parseFloat(s.ry) || parseFloat(s.rx) || 0) * sc;
         if (!(r > 0) || (stroke && !/^(none|)$/.test(s.strokeDasharray))) continue;
+        // A shape that is one stroke of an icon, with others drawn across it, cannot be read on its own.
+        const mine = el.getBoundingClientRect(), crossed = [...(el.ownerSVGElement?.querySelectorAll('path,line,polyline,polygon,rect,circle,ellipse,text,use') || [])].some((o) => { if (o === el) return false; const b = o.getBoundingClientRect(); return b.width + b.height > 0 && b.left < mine.right + sw && b.right > mine.left - sw && b.top < mine.bottom + sw && b.bottom > mine.top - sw; });
+        if (crossed) continue;
         const css = { x: rect.x - sw / 2, y: rect.y - sw / 2, w: rect.width + sw, h: rect.height + sw, r: [0, 0, 0, 0].map(() => r + sw / 2), stroke: sw };
         const shown = cornersShown(el, { ...css }, sw ? sw / 2 : 1);
         push(el, sw ? 'border' : 'fill', css, { strokeColor: stroke?.slice(0, 3), strokeAlpha: (stroke?.[3] ?? 1) * parseFloat(s.strokeOpacity || 1), fill: fill && [fill[0], fill[1], fill[2], fill[3] * parseFloat(s.fillOpacity || 1)], shown });

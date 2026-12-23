@@ -57,14 +57,18 @@ export function crop(img, box, zoom = 6) {
 }
 
 /** Check what one page shows now. Returns { checked, failures } and scrolls the window through the page. */
-export async function checkPage(page, { label = '', ignore = [], seen = new Set(), outDir = null, limits = LIMITS } = {}) {
+export async function checkPage(page, { label = '', ignore = [], seen = new Set(), outDir = null, shotDir = null, limits = LIMITS } = {}) {
   const script = fs.readFileSync(path.join(HERE, 'page.js'), 'utf8');
   const failures = [], counts = { boxes: 0, corners: 0, pseudo: 0 };
   const skip = (name) => ignore.find((i) => name.includes(i.match));
   await page.evaluate(() => document.fonts?.ready);
   for (let guard = 0; guard < 40; guard++) {
     const found = await page.evaluate(script);
-    const img = decodePng(await page.screenshot({ animations: 'disabled', caret: 'hide' }));
+    const png = await page.screenshot({ caret: 'hide' }), img = decodePng(png);
+    if (shotDir) { fs.mkdirSync(shotDir, { recursive: true }); fs.writeFileSync(path.join(shotDir, `${label.replace(/[^\w.-]+/g, '_')}.png`), png); }   // what was measured, to look at
+    // Anything that moved, faded or went away while the picture was taken is left for a later look.
+    const after = new Map((await page.evaluate(script)).boxes.map((b) => [b.id, b]));
+    found.boxes = found.boxes.filter((b) => { const a = after.get(b.id); return a && ['x', 'y', 'w', 'h', 'opacity', 'stroke'].every((k) => Math.abs(a[k] - b[k]) < 0.01) && String(a.strokeColor) === String(b.strokeColor); });
     counts.pseudo = Math.max(counts.pseudo, found.notes.pseudo);
     for (const p of found.problems) { if (seen.has(p.id) || skip(p.name)) continue; seen.add(p.id); failures.push({ label, name: p.name, problems: [p.problem] }); }
     for (const box of found.boxes) {

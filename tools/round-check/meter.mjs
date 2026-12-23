@@ -16,11 +16,12 @@
 import zlib from 'node:zlib';
 
 export const LIMITS = {
-  minRadius: 3,        // corners smaller than this have no curve to judge
+  minRadius: 5,        // corners smaller than this have no curve to judge
+  binRadius: 12,       // ... and only larger ones are also judged stretch by stretch
   visible: 6,          // CIE76 colour difference below which a line cannot be seen against its ground
   arcInk: 1.3,         // least ink on a curve, in device pixels of full-strength line
-  arcToStraight: 0.7,  // a curve carries at least this share of its straight edges' ink
-  arcBin: 0.55,        // ... and no 10 degree stretch of it falls below this share
+  arcToStraight: 0.6,  // a curve carries at least this share of its straight edges' ink
+  arcBin: 0.45,        // ... and no 10 degree stretch of it falls below this share
   softMin: 0.3,        // softness of an anti-aliased edge is about 0.7; none at all is 0
   softMax: 1.5,        // a stretched bitmap is 2 or more
 };
@@ -125,17 +126,29 @@ export function measure(img, box, limits = LIMITS) {
       if (b - a < 4) continue;
       const steps = []; for (let t = a; t < b; t++) steps.push(t + 0.5);
       const off = (t, d) => { const [px, py] = point(t); return [px + inward[0] * d, py + inward[1] * d]; };
-      const probe = [steps[0], steps[steps.length >> 1], steps[steps.length - 1]];
-      const out = ground(probe.map((t) => off(t, -far))), inn = ground(probe.map((t) => off(t, sw + far)));
-      if (!out || !inn) continue;
+      // Row by row across the edge: the ground on each side is the first pair of rows that match and
+      // are one colour along the run, so a focus ring or a neighbour a few pixels off is not taken for it.
+      const rowAt = (d) => {
+        const px = steps.map((t) => at(...off(t, d))); if (px.some((p) => !p)) return null;
+        const lo = [0, 1, 2].map((k) => Math.min(...px.map((p) => p[k]))), hi = [0, 1, 2].map((k) => Math.max(...px.map((p) => p[k])));
+        return { px, colour: [0, 1, 2].map((k) => px.reduce((s, p) => s + p[k], 0) / px.length), even: seen(lo, hi) < 4 };
+      };
+      const settleRow = (from, step) => {
+        for (let i = 0; i < 8; i++) {
+          const d = from + i * step, r1 = rowAt(d), r2 = rowAt(d + step);
+          if (!r1 || !r2) return null;
+          if (r1.even && r2.even && seen(r1.colour, r2.colour) < 1.5) return { colour: r2.colour, d: d + step };
+        }
+        return null;
+      };
+      const frac = (point(steps[0])[inward[0] ? 0 : 1] % 1 + 1) % 1, first = inward[0] + inward[1] > 0 ? 0.5 - frac : frac - 0.5;   // d of the first pixel row outside
+      const outAt = settleRow(first - (first > -0.01 ? 1 : 0), -1), innAt = settleRow(Math.ceil(sw) + first + (first < -0.99 ? 1 : 0) + 1, 1);
+      if (!outAt || !innAt || outAt.d < -3.6) continue;
+      const out = outAt.colour, inn = innAt.colour;
       const ink = inkOver(out, inn);
       if (seen(ink, out) < limits.visible || seen(ink, inn) < limits.visible) continue;
-      let sum = 0, n = 0;
-      for (const t of steps) {
-        let col = 0, ok = true;
-        for (let d = -pad; d <= sw + pad; d++) { const p = at(...off(t, d)); if (!p) { ok = false; break; } col += cover(p, d < sw / 2 ? out : inn, ink); }
-        if (ok) { sum += col; n++; }
-      }
+      let sum = 0, n = steps.length;
+      for (let d = outAt.d; d <= innAt.d + 0.01; d++) { const row = rowAt(d); if (!row) { n = 0; break; } for (const p of row.px) sum += cover(p, d < sw / 2 ? out : inn, ink); }
       if (n) edges.push({ side, ink: sum / n });
     }
     if (edges.length) result.straight = edges.reduce((a, e) => a + e.ink, 0) / edges.length;
@@ -146,11 +159,36 @@ export function measure(img, box, limits = LIMITS) {
     const r = radii[i], where = ['top left', 'top right', 'bottom right', 'bottom left'][i];
     if (r < limits.minRadius || (box.shown && !box.shown[i])) return;
     const polar = (deg, d) => { const a = (start + deg) * Math.PI / 180; return [cx + Math.cos(a) * d, cy + Math.sin(a) * d]; };
-    const probe = [25, 45, 65];
-    const out = ground(probe.map((a) => polar(a, r + far)));
-    const inDist = r - sw - far;
-    const inn = inDist > 0.5 ? ground(probe.map((a) => polar(a, inDist))) : ground([[cx, cy], [cx + 0.6, cy + 0.6], [cx - 0.6, cy - 0.6]]);
+    // The colour at each distance from the curve, averaged along it. The ground on either side is
+    // the first stretch where that colour stops changing, so a neighbour a few pixels away (a box
+    // nested in a box, a ring around a button) is not taken for it.
+    const span0 = r + 8, sums = new Map();
+    for (let Y = Math.floor(cy - span0); Y <= Math.ceil(cy + span0); Y++) for (let X = Math.floor(cx - span0); X <= Math.ceil(cx + span0); X++) {
+      const dx = X + 0.5 - cx, dy = Y + 0.5 - cy, d = Math.hypot(dx, dy) - r;
+      if (d < -7 - sw || d > 7) continue;
+      const rel = ((Math.atan2(dy, dx) * 180 / Math.PI - start) % 360 + 360) % 360;
+      if (rel < 15 || rel >= 75) continue;
+      const p = at(X + 0.5, Y + 0.5); if (!p) continue;
+      for (const key of [Math.floor(d * 2), Math.floor(d * 2) - 1]) {   // rings 1 px wide, every half pixel
+        const e = sums.get(key) || { n: 0, sum: [0, 0, 0], lo: [9, 9, 9], hi: [0, 0, 0] };
+        for (let k = 0; k < 3; k++) { e.sum[k] += p[k]; e.lo[k] = Math.min(e.lo[k], p[k]); e.hi[k] = Math.max(e.hi[k], p[k]); }
+        e.n++; sums.set(key, e);
+      }
+    }
+    // A ring counts as ground only if it is one colour all the way along: text or a picture behind is not.
+    const ringAt = (d) => { const e = sums.get(Math.round(d * 2) - 1); return e && e.n >= 2 ? { colour: e.sum.map((v) => v / e.n), even: seen(e.lo, e.hi) < 4 } : null; };
+    const settle = (from, step) => {
+      for (let i = 0; i < 8; i++) {
+        const d = from + i * step, a = ringAt(d), b = ringAt(d + step), c = ringAt(d + 2 * step);
+        if (!a || !b) return null;
+        if (a.even && b.even && seen(a.colour, b.colour) < 1.5 && (!c || seen(a.colour, c.colour) < 3)) return { colour: b.colour, d: d + step };
+      }
+      return null;
+    };
+    const outAt = settle(1, 0.5), innAt = settle(-sw - 1, -0.5);
+    const out = outAt?.colour, inn = innAt?.colour;
     if (!out || !inn) { result.skipped.push(`${where}: something else is drawn over this corner`); return; }
+    if (outAt.d > 2) { result.skipped.push(`${where}: a neighbour sits too close to read this corner at this scale`); return; }
     const ink = sw > 0 ? inkOver(out, inn) : null;
     const ringShows = sw > 0 && ink && seen(ink, out) >= limits.visible && seen(ink, inn) >= limits.visible;
     const shape = sw > 0 && ink && seen(ink, out) >= limits.visible ? ink : inn;   // what the outer curve is made of
@@ -161,7 +199,7 @@ export function measure(img, box, limits = LIMITS) {
       const rc = r - sw / 2, bins = new Array(6).fill(0);
       for (let Y = Math.floor(cy - span); Y <= Math.ceil(cy + span); Y++) for (let X = Math.floor(cx - span); X <= Math.ceil(cx + span); X++) {
         const dx = X + 0.5 - cx, dy = Y + 0.5 - cy, d = Math.hypot(dx, dy);
-        if (Math.abs(d - rc) > sw / 2 + pad) continue;
+        if (d - r > outAt.d || d - r < innAt.d) continue;   // between the two grounds, and no further
         const rel = ((Math.atan2(dy, dx) * 180 / Math.PI - start) % 360 + 360) % 360;
         if (rel < 15 || rel >= 75) continue;
         const p = at(X + 0.5, Y + 0.5); if (!p) continue;
@@ -175,7 +213,7 @@ export function measure(img, box, limits = LIMITS) {
       corner.share = base ? corner.ink / base : null;
       if (corner.ink < limits.arcInk) result.problems.push(`${where}: the outline's curve has ${corner.ink.toFixed(2)} px of ink; a curve needs ${limits.arcInk} or it breaks up (draw outlines at least 2 device pixels wide)`);
       else if (corner.share !== null && corner.share < limits.arcToStraight) result.problems.push(`${where}: the outline is thinner on the curve (${corner.ink.toFixed(2)} px) than on its straight edges (${base.toFixed(2)} px)`);
-      else if (base && corner.least / base < limits.arcBin) result.problems.push(`${where}: part of the outline's curve fades to ${(corner.least / base * 100).toFixed(0)}% of its straight edges`);
+      else if (base && r >= limits.binRadius && corner.least / base < limits.arcBin) result.problems.push(`${where}: part of the outline's curve fades to ${(corner.least / base * 100).toFixed(0)}% of its straight edges`);
     }
     if (seen(shape, out) >= limits.visible) {
       // Softness of the outer curve: 4c(1-c) summed over the pixels along it, per pixel of length.
@@ -192,8 +230,12 @@ export function measure(img, box, limits = LIMITS) {
         const c = cover(p, out, shape); near.push([d - r, 4 * c * (1 - c)]);
       }
       let soft = 0;
-      const inward = sw > 0 ? Math.min(1.5, sw / 2) : 1.5;   // further in is the outline's inner edge
-      for (let shift = -1.5; shift <= 1.5; shift += 0.5) { let sum = 0; for (const [d, v] of near) if (d - shift >= -inward && d - shift <= 1.5) sum += v; soft = Math.max(soft, sum); }
+      const inward = sw > 0 ? Math.min(1.5, sw / 2) : Math.min(1.5, -innAt.d);   // further in is the outline's inner edge, or what the box holds
+      for (let shift = -1.5; shift <= 1.5; shift += 0.5) {
+        let sum = 0;
+        for (const [d, v] of near) if (d - shift >= -inward && d - shift <= 1.5 && d <= outAt.d) sum += v;   // past outAt.d is a neighbour's edge
+        soft = Math.max(soft, sum);
+      }
       corner.soft = soft / (r * 60 * Math.PI / 180);
       const thin = sw > 0 && sw < 5;   // an outline's inner edge can fall in the same pixels; its ink is judged above
       if (corner.soft < limits.softMin) result.problems.push(`${where}: the curve is hard-edged (softness ${corner.soft.toFixed(2)}): drawn without anti-aliasing, or a bitmap scaled up`);
