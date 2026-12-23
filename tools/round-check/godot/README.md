@@ -12,7 +12,8 @@ bitmap is stretched.
 | `round_check.gd` | loaded by the scenes script: the window, the matrix of scales and sizes, and `shoot()` |
 | `check.mjs` | measures every `<label>.png` + `.json` pair, groups failures by drawing line, writes crops |
 
-Needs Godot 4, Node and Python 3. macOS is verified. `run.sh` has a Windows branch (Git Bash) that has not been run.
+Needs Godot 4, Node and Python 3. macOS with Godot 4.8 is verified. `run.sh` has a Windows branch (Git Bash) that
+has not been run, and no project has been drawn with Godot 4.6 yet, the version the games ship with.
 
 ## Wire it into a project
 
@@ -21,7 +22,9 @@ Needs Godot 4, Node and Python 3. macOS is verified. `run.sh` has a Windows bran
    note for each shape drawn while it is an Array:
    `{item, rect, r, stroke, stroke_color, xf, shadow, stack: get_stack()}`. `rect`, `r` and `stroke` are in the
    item's own units; `xf` is the transform set with `draw_set_transform` (wrap that call so it is remembered).
-   Controls that draw a theme `StyleBoxFlat` need no note: `shoot()` reads them from the tree.
+   Controls that draw a theme `StyleBoxFlat` need no note: `shoot()` reads them from the tree, a dialog's own
+   buttons and frame (`embedded_border`) included. A shape with `r` 0 is not measured but hides what it is drawn
+   over: note a dimmed backdrop that way, or the shapes under it are read as faint outlines.
 2. **Switches for the scenes script**, never set by the app: `shots` (no drop shadows or glows, animations at
    their end), a display scale to lay out for, dark or light, and "leave the window alone" (no `min_size`,
    no `move_to_center`). Turn off anything that reads the network (an updater's `os_name`, `automatic`).

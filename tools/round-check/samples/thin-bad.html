@@ -1,0 +1,10 @@
+<!doctype html><meta charset=utf-8><body style="margin:0;background:#111;padding:20px;display:flex;gap:20px;flex-wrap:wrap">
+<svg width=120 height=48 shape-rendering="crispEdges"><rect id=crisp x=1 y=1 width=118 height=46 rx=23 fill="#34d399"/></svg>
+<canvas id=lowres width=60 height=24 style="width:120px;height:48px"></canvas>
+<canvas id=pix width=30 height=12 style="width:120px;height:48px;image-rendering:pixelated"></canvas>
+<img id=small style="width:120px;height:48px">
+<div id=good style="width:120px;height:48px;border-radius:24px;background:#34d399"></div>
+<script>
+for (const id of ['lowres','pix']) { const c = document.getElementById(id), x = c.getContext('2d'); x.fillStyle = '#34d399'; x.beginPath(); x.roundRect(0, 0, c.width, c.height, c.height / 2); x.fill(); }
+document.getElementById('small').src = document.getElementById('pix').toDataURL();
+</script>

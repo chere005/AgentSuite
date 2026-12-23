@@ -37,7 +37,31 @@
     // css: box in CSS px. Everything the meter gets is in device px.
     const b = { ...extra, kind, name: path(el) + (kind === 'border' || kind === 'fill' ? '' : ` (${kind})`), x: css.x * k, y: css.y * k, w: css.w * k, h: css.h * k, r: css.r.map((v) => v * k), stroke: (css.stroke || 0) * k, opacity: opacityOf(el) };
     b.id = seenIds.get(el) + ':' + kind + (extra.sides ? extra.sides.map(Number).join('') : '');
+    if (kind === 'ring' || kind === 'outline') {
+      const r = el.getBoundingClientRect(), cut = b.opacity > 0.02 && cutBy(el, { x: r.x, y: r.y, w: r.width, h: r.height }, css);
+      if (cut) problems.push({ name: b.name, id: b.id + ':cut', problem: `${cut.px.toFixed(1)} device px of this ${kind} are cut off (${cut.sides}) by ${cut.by}: draw it inside the box or give the container room` });
+    }
     boxes.push(b);
+  };
+
+  // An outline or ring outside its box is cut when a container that clips ends right at the box.
+  // Not judged where the container can still scroll that way: there the box is only passing the edge.
+  const cutBy = (el, box, ring) => {
+    let pos = getComputedStyle(el).position;
+    for (let e = el.parentElement; e && e !== document.body && e !== document.documentElement && pos !== 'fixed'; e = e.parentElement) {
+      const s = getComputedStyle(e);
+      if (pos === 'absolute' && s.position === 'static' && s.transform === 'none') continue;   // not its containing block: does not clip it
+      pos = s.position;
+      if (s.overflowX === 'visible' && s.overflowY === 'visible') continue;
+      const r = e.getBoundingClientRect(), z = e.offsetWidth ? r.width / e.offsetWidth : 1;
+      const l = r.x + e.clientLeft * z, t = r.y + e.clientTop * z, R = l + e.clientWidth * z, B = t + e.clientHeight * z;
+      const over = [['top', s.overflowY, t - box.y, t - ring.y, e.scrollTop > 0.5], ['left', s.overflowX, l - box.x, l - ring.x, e.scrollLeft > 0.5],
+        ['bottom', s.overflowY, box.y + box.h - B, ring.y + ring.h - B, e.scrollTop + e.clientHeight < e.scrollHeight - 1 && !/hidden|clip/.test(s.overflowY)],
+        ['right', s.overflowX, box.x + box.w - R, ring.x + ring.w - R, e.scrollLeft + e.clientWidth < e.scrollWidth - 1 && !/hidden|clip/.test(s.overflowX)]];
+      const cut = over.filter(([, o, inBox, inRing, more]) => o !== 'visible' && !more && inBox * k < 0.6 && inRing * k > 0.6);
+      if (cut.length) return { sides: cut.map((c) => c[0]).join(', '), px: Math.max(...cut.map((c) => c[3])) * k, by: path(e).replace(/ "[^"]*"$/, '') };
+    }
+    return null;
   };
 
   const style = document.createElement('style');
@@ -93,7 +117,26 @@
         const col = rgba(m), nums = m.replace(COLOUR, '').trim().split(/\s+/).filter((t) => /px$/.test(t)).map(parseFloat);
         return col && col[3] > 0.02 && nums.length >= 4 && !nums[0] && !nums[1] && !nums[2] && nums[3] > 0 ? { col, sp: nums[3] * sx, inset: /inset/.test(m) } : null;
       }).filter(Boolean);
+      const bc0 = rgba(s.borderTopColor);
       const base = { x: rect.x, y: rect.y, w: rect.width, h: rect.height, r: rad };
+      // A stripe down one side drawn as an inset shadow follows the curve: there it is what the corner is made of.
+      const stripes = [null, null, null, null];
+      for (const m of (s.boxShadow === 'none' ? '' : s.boxShadow).split(/,(?![^(]*\))/)) {
+        const col = rgba(m), n = m.replace(COLOUR, '').trim().split(/\s+/).filter((t) => /px$/.test(t)).map(parseFloat);
+        if (!/inset/.test(m) || !col || col[3] < 0.02 || n.length < 4 || n[2] || n[3] || !!n[0] === !!n[1]) continue;
+        for (const i of n[0] > 0 ? [0, 3] : n[0] < 0 ? [1, 2] : n[1] > 0 ? [0, 1] : [2, 3]) stripes[i] = col;
+      }
+      // Something filled with the border's colour, clipped along the border's inner curve: both are softened there, and a seam shows.
+      if (even && widths[0] > 0 && bc0 && bc0[3] > 0.99 && /hidden|clip/.test(s.overflowX + s.overflowY)) for (const c of el.children) {
+        const cs = getComputedStyle(c), cb = rgba(cs.backgroundColor), r = c.getBoundingClientRect(), w = widths[0] * sx;
+        if (cs.display === 'none' || cs.visibility !== 'visible' || !cb || cb[3] < 0.99 || cb.some((v, i) => i < 3 && Math.abs(v - bc0[i]) > 2)) continue;
+        const l = r.x - rect.x - w < 1, t = r.y - rect.y - w < 1, R = rect.right - r.right - w < 1, B = rect.bottom - r.bottom - w < 1;
+        if (r.width && r.height && [l && t, R && t, R && B, l && B].some((on, i) => on && rad[i] - w > 2))
+          problems.push({ name: path(el), id: seenIds.get(el) + ':seam', problem: 'a seam shows round the corner: a child of the border\'s own colour lies against the border\'s inner curve. Make it part of the border (a wider side)' });
+      }
+      // An outline drawn inwards over the box's own edge hides that edge: the outline is judged instead.
+      const oWide = parseFloat(s.outlineWidth), oOff = parseFloat(s.outlineOffset) || 0, oCol = s.outlineStyle === 'solid' && oWide > 0 ? rgba(s.outlineColor) : null;
+      const hidden = !!oCol && oCol[3] > 0.99 && oOff < 0 && oWide + oOff > -0.5 && -oOff >= (even ? widths[0] : 0);
       if (even && widths[0] > 0 && bc && bc[3] > 0.02) {
         const bw = widths[0] * sx;
         // A solid ring of the border's own colour, touching it, is one outline with it.
@@ -102,15 +145,15 @@
         const so = same(out) ? out.sp : 0, si = same(inn) ? inn.sp : 0;
         if (so) shadows.splice(shadows.indexOf(out), 1);
         if (si) shadows.splice(shadows.indexOf(inn), 1);
-        push(el, 'border', { x: base.x - so, y: base.y - so, w: base.w + 2 * so, h: base.h + 2 * so, r: rad.map((v) => (v > 0 ? v + so : 0)), stroke: bw + so + si }, { strokeColor: bc.slice(0, 3), strokeAlpha: bc[3], fill: plain ? fill : undefined, unknownFill: !plain, shown: cornersShown(el, base, bw / 2) });
+        push(el, 'border', { x: base.x - so, y: base.y - so, w: base.w + 2 * so, h: base.h + 2 * so, r: rad.map((v) => (v > 0 ? v + so : 0)), stroke: bw + so + si }, { strokeColor: bc.slice(0, 3), strokeAlpha: bc[3], fill: plain ? fill : undefined, unknownFill: !plain, shown: hidden ? [false, false, false, false] : cornersShown(el, base, bw / 2) });
       } else {
         // Sides that differ (a stripe down the left, say): a corner is judged only where its two sides are alike.
         const line = [0, 1, 2, 3].map((i) => { const c = rgba(colors[i]); return widths[i] > 0 && styles[i] !== 'none' && c && c[3] > 0.02 ? `${styles[i]} ${widths[i]} ${colors[i]}` : ''; });
-        const pairs = [[0, 3], [0, 1], [2, 1], [2, 3]], on = cornersShown(el, base, 1);
+        const pairs = [[0, 3], [0, 1], [2, 1], [2, 3]], on = hidden ? [] : cornersShown(el, base, 1);
         for (const kind of new Set(line)) {
           const shown = pairs.map(([a, b], i) => on[i] && line[a] === kind && line[b] === kind);
           if (!shown.some(Boolean)) continue;
-          if (!kind) { if ((bg && bg[3] > 0.02) || !plain || el instanceof HTMLImageElement) push(el, 'fill', base, { shown, fill: plain && bg ? bg : undefined }); continue; }
+          if (!kind) { if ((bg && bg[3] > 0.02) || !plain || el instanceof HTMLImageElement) push(el, 'fill', base, { shown, stripes, fill: plain && bg ? bg : undefined }); continue; }
           const i = line.indexOf(kind), c = rgba(colors[i]);
           if (styles[i] === 'solid') push(el, 'border', { ...base, stroke: widths[i] * sx }, { strokeColor: c.slice(0, 3), strokeAlpha: c[3], fill: plain ? fill : undefined, unknownFill: !plain, sides: line.map((l) => l === kind), shown });
         }

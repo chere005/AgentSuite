@@ -188,7 +188,8 @@ export function measure(img, box, limits = LIMITS) {
     };
     const outAt = settle(1, 0.5); let innAt = settle(-sw - 1, -0.5);
     // A picture that nearly touches the curve leaves no room to read the fill beside it: use the known fill.
-    if (!sw && box.fill && outAt && (!innAt || innAt.d < -2.5)) innAt = { d: -1, colour: toL(mix(toS(outAt.colour), box.fill, (box.fill[3] ?? 1) * (box.opacity ?? 1))) };
+    const known = !sw && (box.stripes?.[i] || ((!innAt || innAt.d < -2.5) && box.fill));
+    if (known && outAt) innAt = { d: -1, colour: toL(mix(toS(outAt.colour), known, (known[3] ?? 1) * (box.opacity ?? 1))) };
     const out = outAt?.colour, inn = innAt?.colour;
     if (!out || !inn) { result.skipped.push(`${where}: something else is drawn over this corner`); return; }
     if (outAt.d > 2) { result.skipped.push(`${where}: a neighbour sits too close to read this corner at this scale`); return; }
