@@ -17,6 +17,7 @@ Distances are CSS pixels at the default text size, measured from the folder's ar
 
 - With a color dot between a heading's arrow and its name, the dot's center is 15 to 16 right of the arrow and the name starts 26 to 30 right of it. Items still start 6 right of the name.
 - A hidden control, such as a drag grip, never takes up space that pushes a heading or an item in.
+- Long folder and section names wrap to a second line before they are cut, and never push the buttons beside them off the screen. A folder's pill keeps the corner radius of one line when it grows, so round corners never cut letters.
 - Subitems step in from their parent item by the project's own amount.
 
 ## Text
