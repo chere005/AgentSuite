@@ -8,7 +8,9 @@ The shared `AGENTS.md`, skills and tools for Sean's repos. A personal project bu
 - [lists.md](lists.md): how pages of folders, sections and items are laid out, in indents, text sizes and circles.
 - [skills/](skills/README.md): shared and vendored skills.
 
-Needs Python 3.10+; the checks also need Bash and Node.
+## Tech stack
+
+Python 3.10+ scripts with no packages to install; the checks also need Bash and Node. Nothing to build.
 
 ## Install or update a consumer
 
