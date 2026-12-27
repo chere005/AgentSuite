@@ -64,6 +64,26 @@ class StaleTests(unittest.TestCase):
         (new / "notes.txt").write_text("not ignored")
         self.assertEqual(assets.stale([self.root]), [(path, [path / "node_modules"])])
 
+    def test_a_checkout_a_service_starts_from_is_never_listed(self):
+        hub = self.project("hub", 48)
+        idle = self.project("idle", 48)
+        for named in (hub, hub / ".venv/bin/python"):
+            self.assertEqual(assets.stale([self.root], services=[named], opened=[]), [(idle, [idle / "node_modules"])])
+
+    def test_a_folder_a_running_program_has_open_is_never_listed(self):
+        path = self.project("served", 48)
+        (path / "dist").mkdir()
+        (path / "dist/app.js").write_text("built")
+        opened = [path / "node_modules/fresh.js"]
+        self.assertEqual(assets.stale([self.root], services=[], opened=opened), [(path, [path / "dist"])])
+        self.assertEqual(assets.stale([self.root], services=[], opened=[path / "main.js"]),
+                         [(path, [path / "dist", path / "node_modules"])])
+
+    def test_the_services_and_open_files_of_this_machine_are_read(self):
+        self.assertIsInstance(assets.service_paths(), list)
+        with open(__file__) as held:
+            self.assertTrue(os.name == "nt" or assets.within(Path(held.name).parent, assets.open_paths()))
+
     def test_release_files_are_parked_not_purged(self):
         path = self.project("release", 48)
         (path / "dist").mkdir()

@@ -2,12 +2,16 @@
 """List build output of projects nobody has touched in 24 hours. Read-only: it never deletes or moves.
 
 "purge" marks what can be rebuilt; "park" marks folders holding release files, to move to SPACE or V:.
+A checkout that a service starts from, and a folder a running program has files open in, are in use however
+old they are and are never listed: removing a live service's environment stops it at its next start.
 """
 
 import argparse
 import os
 from pathlib import Path
+import plistlib
 import subprocess
+import sys
 import time
 
 RELEASE = (".zip", ".dmg", ".pkg", ".exe", ".msi", ".apk", ".aab", ".ipa", ".appimage", ".tar", ".gz", ".zst")
@@ -77,8 +81,39 @@ def size(path):
     return total / 1024 ** 3
 
 
-def stale(roots, hours=24, now=None):
-    """(project, [generated directories]) for each idle project that has any."""
+def service_paths():
+    """Where launchd jobs start and what they run (macOS): the folders and programs their property lists name."""
+    paths = []
+    if sys.platform != "darwin":
+        return paths
+    for folder in (Path.home() / "Library/LaunchAgents", Path("/Library/LaunchAgents"), Path("/Library/LaunchDaemons")):
+        for file in sorted(folder.glob("*.plist")):
+            try:
+                job = plistlib.loads(file.read_bytes())
+            except Exception:
+                continue
+            named = [job.get("WorkingDirectory"), job.get("Program"), *(job.get("ProgramArguments") or [])]
+            paths += [Path(value) for value in named if isinstance(value, str) and value.startswith("/")]
+    return paths
+
+
+def open_paths():
+    """Every file a running program has open or mapped, and the folder it runs in; none where lsof is missing."""
+    try:
+        listing = subprocess.run(["lsof", "-n", "-P", "-F", "n"], capture_output=True, text=True, timeout=120).stdout
+    except (OSError, subprocess.SubprocessError):
+        return []
+    return [Path(line[1:]) for line in listing.splitlines() if line.startswith("n/")]
+
+
+def within(folder, paths):
+    """Whether any of the paths is the folder or inside it, however either is spelled."""
+    folder = folder.resolve()
+    return any(path == folder or folder in path.parents for path in (Path(os.path.realpath(p)) for p in paths))
+
+
+def stale(roots, hours=24, now=None, services=None, opened=None):
+    """(project, [generated directories]) for each idle project that has any, in use left out."""
     cutoff = (now or time.time()) - hours * 3600
     result = []
     for root in roots:
@@ -87,7 +122,14 @@ def stale(roots, hours=24, now=None):
         for project in sorted(p for p in root.iterdir() if p.is_dir() and not p.is_symlink()):
             found, newest = walk(project)
             found = [path for path in found if disposable(path)]
-            if found and newest < cutoff:
+            if not found or newest >= cutoff:
+                continue
+            services = service_paths() if services is None else services
+            if within(project, services):
+                continue
+            opened = open_paths() if opened is None else opened
+            found = [path for path in found if not within(path, opened)]
+            if found:
                 result.append((project, found))
     return result
 
