@@ -80,10 +80,13 @@ Things that are managed together get one window, however many menu rows lead to 
 - Side by side, each column scrolls on its own. Stacked, the window is one scroll, opened at the column that was asked for. The heading and Done stay put either way.
 - One thing is open inside it at a time: a row's colours, a row's menu, or a name being typed.
 - What is changed in it shows at once in the page and the navigator behind it.
+- A name being typed is kept by every way out of its field but Escape: Enter, another control, Done, the cross, a click outside. A name that is refused keeps the window open, which says why.
+- Changing only the capitals of a name is a rename like any other: a name does not clash with itself.
+- When the only thing a page was showing is deleted, the page goes back to All, never to a blank page. What someone hid on purpose stays hidden.
 
 ## Menus and windows
 
-These were found by testing the mockup, then held in the build. They apply to every menu, list and window.
+These were found by testing the mockup and then the build. They apply to every menu, list and window.
 
 - **Escape** closes the innermost open thing and nothing else: a list first, then the window it is in.
 - **Focus** returns to the control that opened a menu or window when it closes. No keyboard action leaves focus nowhere: when the control that was used goes away, focus moves to the nearest thing that stands for it.
@@ -92,12 +95,19 @@ These were found by testing the mockup, then held in the build. They apply to ev
 - **The backdrop** closes a window only when the press and the release are both on it. Dragging out of the window, as when selecting text, does not close it.
 - **Clicking elsewhere**, or moving focus elsewhere, closes an open menu or list. It does not close a window.
 - **Using a control never moves the view:** a window keeps its own scroll position, and opening a list with the mouse does not scroll the page.
+- **A delete that takes two presses** is armed for one second press. That press disarms it even when the delete is refused, and so do 2.5 seconds or a press elsewhere. A key held down never confirms.
+- **A menu inside a list** lies over everything under it, text included, and opens upward near the end of its column. Test it by clicking the middle of every option on the last rows: a covered option looks fine and does nothing.
+- **Long names** wrap even with no spaces in them, and never push a tag or button out of the row.
 - A tick box in a menu has a role, a checked state and a name that says what it shows.
 
 Building them with React Native:
 
 - On the web a `Modal` neither answers Escape nor holds Tab until its own fade has ended. Open it with no animation, fade the backdrop with CSS, and listen for Escape from the first frame.
 - iOS shows no second `Modal` while one is still leaving. A menu row that opens a window waits for the menu's `onDismiss`.
+- On the web a `Pressable` is a Tab stop even with `accessible={false}`, and a Modal gives focus to the first thing that takes it. Make the backdrop a plain element that stands beside the card, not around it.
+- What is stacked on top counts only among sisters. To raise a row's menu over the text below the list, raise the list too.
+- A flexible text needs `minWidth: 0` to wrap a word longer than its box.
+- On a phone the keyboard covers the lower half of a window. Give the view that scrolls `automaticallyAdjustKeyboardInsets` and `keyboardShouldPersistTaps="handled"`. No browser test shows this: type in the lowest field on a simulator.
 - Draw the window high in the tree, beside the page, so it stays open when the button or the layout that opened it is drawn again.
 
 ## Mockups
