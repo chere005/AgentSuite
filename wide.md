@@ -77,6 +77,10 @@ Cards, top to bottom:
 
 Things that are managed together get one window, however many menu rows lead to it. CalMind's "Manage reminders…" and "Manage calendars…" both open "Reminders and calendars": one column each on a wide window, stacked when narrow, each starting with its default. The window opens with focus on the column that was asked for.
 
+- Side by side, each column scrolls on its own. Stacked, the window is one scroll, opened at the column that was asked for. The heading and Done stay put either way.
+- One thing is open inside it at a time: a row's colours, a row's menu, or a name being typed.
+- What is changed in it shows at once in the page and the navigator behind it.
+
 ## Menus and windows
 
 These were found by testing the mockup, then held in the build. They apply to every menu, list and window.
@@ -89,6 +93,12 @@ These were found by testing the mockup, then held in the build. They apply to ev
 - **Clicking elsewhere**, or moving focus elsewhere, closes an open menu or list. It does not close a window.
 - **Using a control never moves the view:** a window keeps its own scroll position, and opening a list with the mouse does not scroll the page.
 - A tick box in a menu has a role, a checked state and a name that says what it shows.
+
+Building them with React Native:
+
+- On the web a `Modal` neither answers Escape nor holds Tab until its own fade has ended. Open it with no animation, fade the backdrop with CSS, and listen for Escape from the first frame.
+- iOS shows no second `Modal` while one is still leaving. A menu row that opens a window waits for the menu's `onDismiss`.
+- Draw the window high in the tree, beside the page, so it stays open when the button or the layout that opened it is drawn again.
 
 ## Mockups
 
