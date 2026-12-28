@@ -83,6 +83,8 @@ Things that are managed together get one window, however many menu rows lead to 
 - A name being typed is kept by every way out of its field but Escape: Enter, another control, Done, the cross, a click outside. A name that is refused keeps the window open, which says why.
 - Changing only the capitals of a name is a rename like any other: a name does not clash with itself.
 - When the only thing a page was showing is deleted, the page goes back to All, never to a blank page. What someone hid on purpose stays hidden.
+- Only the action itself saves such a change (the delete, the add). A window that is just open saves nothing: left open on one device, it would undo a choice made on another.
+- The reason a name was refused stands beside Done, under the part that scrolls, so it is always in sight.
 
 ## Menus and windows
 
