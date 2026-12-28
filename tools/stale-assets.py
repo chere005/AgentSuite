@@ -33,7 +33,7 @@ def walk(root):
                     newest = max(newest, os.lstat(os.path.join(base, name)).st_mtime)
                 except OSError:
                     pass
-    return found, max(newest, git_activity(root))
+    return sorted(found), max(newest, git_activity(root))
 
 
 def git(path, *args):
