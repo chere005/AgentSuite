@@ -19,6 +19,8 @@ import { pathToFileURL, fileURLToPath } from 'node:url';
 import { decodePng, measure, LIMITS } from './meter.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
+// Before each look, let a timing test of any project finish first (../quiet-time.sh).
+const { yieldToQuiet } = createRequire(import.meta.url)('../quiet-time.cjs');
 
 // "os": Windows, Linux and macOS display scaling and browser zoom, where layout is in device pixels.
 // "device": phones, tablets and anything scaled after layout, where it is not.
@@ -100,6 +102,7 @@ export async function run({ scenes, ignore = [], matrix = MATRIX, playwright, ou
     try {
       const context = await browser.newContext(mode === 'os' ? { viewport: null } : { viewport: { width, height }, deviceScaleFactor: scale });
       for (const scene of scenes) {
+        await yieldToQuiet('round check');
         const page = await context.newPage();
         const label = `${scene.name} ${mode} ${scale}x ${width}w`;
         const seen = new Set();
@@ -107,7 +110,7 @@ export async function run({ scenes, ignore = [], matrix = MATRIX, playwright, ou
         await page.goto(scene.url, { waitUntil: 'load' });
         if (scene.prepare) await scene.prepare(page, { mode, scale, width });
         await pass();
-        for (const [i, step] of (scene.steps || []).entries()) { await step(page, { mode, scale, width }); await pass(` step ${i + 1}`); }
+        for (const [i, step] of (scene.steps || []).entries()) { await yieldToQuiet('round check'); await step(page, { mode, scale, width }); await pass(` step ${i + 1}`); }
         await page.close();
       }
     } finally { await browser.close(); }

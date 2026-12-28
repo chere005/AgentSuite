@@ -95,6 +95,7 @@ while pgrep -x Godot >/dev/null 2>&1; do  # one Godot at a time on a machine; ne
   [ $((waited % 30)) -eq 0 ] && echo "round-check: waiting for a running Godot to finish" >&2
   sleep 2; waited=$((waited + 2))
 done
+sh "$here/../../quiet-time.sh" yield "round check"  # a timing test of any project first; shoot() asks again before every shot
 cat > "$cfg" <<'CFG'
 [application]
 config/project_settings_override=""
@@ -112,6 +113,7 @@ ROUND_CHECK_GD="$here/round_check.gd" ROUND_CHECK_OUT="$out/shots" "$godot" --pa
 pid=$!
 limit=${ROUND_CHECK_SECONDS:-900}; n=0
 while kill -0 $pid 2>/dev/null; do
+  sh "$here/../../quiet-time.sh" yield "round check" 2>/dev/null  # paused for a timing test: that is not counted
   sleep 1; n=$((n + 1))
   if [ $n -ge "$limit" ]; then echo "the shots took over ${limit}s: stopped" >&2; kill $pid; status=1; break; fi
 done

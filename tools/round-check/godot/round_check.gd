@@ -105,6 +105,8 @@ static func redraw_all(root: Node, notes: Variant = null) -> void:
 ## {boxes, sites (the name of every shape noted, judged or not, as keys), skipped (shapes the meter
 ## cannot judge: rotated or stretched), lint (Array of String)}.
 static func shoot(tree: SceneTree, label: String, notes: Variant = null, style_files: Array = []) -> Dictionary:
+	# A timing test of any project first (quiet-time.sh); nothing to wait for is one quick look.
+	OS.execute("sh", [OS.get_environment("ROUND_CHECK_GD").get_base_dir().path_join("../../quiet-time.sh"), "yield", "round check"])
 	if notes is Array:
 		notes.clear()
 	redraw_all(tree.root, notes)
