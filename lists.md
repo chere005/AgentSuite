@@ -22,19 +22,21 @@ Distances are CSS pixels at the default text size, measured from the folder's ar
 
 ## Text
 
-Folder, section and item differ by one size each, so the order reads without big jumps.
+Folder, section and item step down by a size or two, so the order reads without big jumps.
 
 | | Folder | Section | Item |
 | --- | --- | --- | --- |
 | Computer | 19 | 18 | 17 |
+| Computer, CalMind | 19 | 18 | 16 |
 | Phone | 20 | 19 | 18 |
 
+- CalMind's computer layout sets items at 16 (Sean, 2026-12-27: at 17 its rows read as too big). Its phone layout and the other apps keep the sizes above.
 - Folder and section names are semibold; item names are regular weight.
-- Side panels and dense lists may use smaller text, but a heading is still never smaller than its items unless it is a quiet gray label.
+- A sidebar and its navigator follow [wide.md](wide.md). Other side panels and dense lists may use smaller text, but a heading is still never smaller than its items unless it is a quiet gray label.
 
 ## Circles and boxes
 
-- A circle that marks an item done or picked is as tall as the capital letters beside it: 12 for 17 px text, 13 for 18, 11 or 12 for 16, with a 2 px outline. It scales with the text setting.
+- A circle that marks an item done or picked is as tall as the capital letters beside it: 11 for 16 px text, 12 for 17, 13 for 18, with a 2 px outline. It scales with the text setting.
 - Its middle matches the middle of the capital letters, not the middle of the line box, which is about half a pixel lower. Measure it on the rendered page.
 - Level a circle with the capitals on each platform by its own measure: iOS sets them higher in the line than a browser does, so check in the simulator too.
 - A square tick box in a checklist is 15 beside 18 px text.

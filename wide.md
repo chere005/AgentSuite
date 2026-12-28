@@ -1,0 +1,97 @@
+# Computer layout
+
+How an app is laid out on a computer (the wide layout): the sidebar and its navigator, the pane on the right, adding things, and how menus and windows behave. Settled with Sean on 2026-12-27 from a clickable mockup of CalMind, and built there first. Phone layouts are not covered here. Other apps keep the computer layout they have until Sean asks for this one there.
+
+## Sidebar
+
+Top to bottom: the app's name, search, one button per section, a thin rule, then the navigator.
+
+- The name, search and section buttons stay put. Only the navigator scrolls.
+- What is shown or hidden (calendars, folders) is chosen in the rainbow menu in the top bar, the same menu the phone has. Lists of tick boxes do not go in the sidebar.
+- The rainbow menu ends with the rows that manage what it lists.
+
+## Navigator
+
+The space under the section buttons is a map of the section that is open. It lists real things to go to. It is never a smaller copy of the main view: a mini month beside a month grid was drawn and rejected.
+
+- **A page of folders, sections and items:** each shown folder with its sections and their open counts. Clicking one scrolls the page to it. The section in view is highlighted as the page scrolls.
+- **A calendar:** the events ahead, each with its colour, title and day. Grouped by week (This week, Next week, Later in the month, then a group per month, then each repeating event once with its next day) or by calendar. Clicking one moves the calendar to that day, opens the event for editing and marks every showing of it.
+- **Notes:** folders, their sections, and the note titles inside a section that is opened. Clicking a title opens the note; the open note is highlighted.
+- A section with nothing to map leaves the space empty.
+
+Rules for every navigator:
+
+- A heading (a folder, a group of events) is a fold arrow, a colour square, the name and a count. Clicking the name goes there; only the arrow folds. Rows under it step in as [lists.md](lists.md) says: the name 30 right of the arrow, a row's words 6 further, 6 more a level down.
+- It follows what is shown: something hidden in the rainbow menu is not listed, and a partner's shared things are listed when the page shows them.
+- It has its own fold arrows, remembered on that device. Folding there does not fold the page. Going to something folded on the page unfolds it there.
+- The row that is open or in view is highlighted (the selected fill, semibold) and scrolled into view in the navigator. A count of 0 is not drawn. Long names end in "…".
+- After a click the clicked row stays highlighted until the reader scrolls, even when the page is too short to bring it to the top.
+- Clicking a row never hides anything. It moves, opens or highlights, and focus stays on the row. A typed search gives way to what was clicked.
+- A choice of grouping is a pair of icons centred above the list, each with a tooltip and a name for screen readers. The chosen one is drawn in the accent colour. The choice is remembered on that device.
+- Rows that open to more (a section's notes) start closed, and open for the thing on screen.
+
+Building one:
+
+- Which row is in view changes on every scroll. Keep it outside the page's own state, so scrolling redraws two rows of the navigator and nothing of the page. Test that.
+- Measure where things stand when asked. A size-change callback does not fire for a block that only moved.
+- A row's fill and its focus ring go on the same element, with the ring inside the row. Split over two stacked elements, the two curves fail the round check.
+- A row's button runs the whole row, with its fold arrow laid over it: a ring that starts at the words cuts them.
+
+## Text sizes on a computer
+
+| Text | Size |
+| --- | --- |
+| Section buttons in the sidebar, navigator headings | 17 |
+| Counts and days at the right edge of a sidebar or navigator row | 14 |
+| Navigator rows under a heading | 16, regular weight |
+| Folder, section and item in a list | [lists.md](lists.md): 19, 18 and 17, or 16 in CalMind |
+
+Sidebar text was 14 and read as too small beside 17 px lists. A navigator row is the size of a list item, so an event in the navigator and a reminder in the list read as the same kind of thing.
+
+## Pane on the right
+
+Cards, top to bottom:
+
+1. **Add**, for the open section's kind of thing.
+2. **The day's summary:** the selected day on a calendar, Today on a list of reminders, Recently edited for notes.
+3. **Editing**, only while something is open, under the summary.
+
+- There is no "Coming up" card. What is ahead is the navigator's job.
+- Opening an item never moves the summary out from under the pointer. In a short window the editor scrolls inside its own card.
+- The editor's card starts at the same place whatever form is open and while a form grows: a control that was just clicked never moves from under the pointer.
+
+## A month on a computer
+
+- The wheel rolls the month one week at a time, so the grid can start on any week, and a held scroll keeps rolling. The title names the month most of the showing days belong to.
+- The arrows, the arrow keys and Today move by month and snap to that month's own weeks.
+- Rolling changes no selection, and clicking a day that is showing never moves the grid.
+
+## Adding and defaults
+
+- The Add card starts on the default list or calendar. It does not follow the part of the page in view.
+- Its destination control lists every place the thing can go, for a one-off choice. The default carries a gold "Default" tag, and the last row is "Change the default…".
+- Defaults are set in one place, the manage window, at the top of their column. Show the default a new item would really get, never a dash for "not set".
+- Choosing a new default also resets the Add card to it.
+
+## One manage window
+
+Things that are managed together get one window, however many menu rows lead to it. CalMind's "Manage reminders…" and "Manage calendars…" both open "Reminders and calendars": one column each on a wide window, stacked when narrow, each starting with its default. The window opens with focus on the column that was asked for.
+
+## Menus and windows
+
+These were found by testing the mockup, then held in the build. They apply to every menu, list and window.
+
+- **Escape** closes the innermost open thing and nothing else: a list first, then the window it is in.
+- **Focus** returns to the control that opened a menu or window when it closes. No keyboard action leaves focus nowhere: when the control that was used goes away, focus moves to the nearest thing that stands for it.
+- **Tab** after opening a menu goes into it next. Tab stays inside an open window. A control hidden behind a menu or window is never a stop.
+- **A double-click** never acts on something that only came under the pointer because the first click opened or closed something. A real double-click on one control still counts twice.
+- **The backdrop** closes a window only when the press and the release are both on it. Dragging out of the window, as when selecting text, does not close it.
+- **Clicking elsewhere**, or moving focus elsewhere, closes an open menu or list. It does not close a window.
+- **Using a control never moves the view:** a window keeps its own scroll position, and opening a list with the mouse does not scroll the page.
+- A tick box in a menu has a role, a checked state and a name that says what it shows.
+
+## Mockups
+
+- A layout change is drawn first as a clickable mockup with made-up data, and Sean settles it there before app code changes.
+- The mockup is tested like a page: its click paths, the keyboard, a narrow window, and rounded outlines at each display scale.
+- What was settled is written down as a spec with Sean's words. When reading the code shows the app already does something, or that a file is shared with other apps, the spec is corrected and the difference is told to Sean.
