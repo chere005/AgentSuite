@@ -1,6 +1,6 @@
 # Computer layout
 
-How an app is laid out on a computer (the wide layout): the sidebar and its navigator, the pane on the right, adding things, and how menus and windows behave. Settled with Sean on 2026-12-27 from a clickable mockup of CalMind, and built there first. Phone layouts are not covered here. Other apps keep the computer layout they have until Sean asks for this one there.
+How an app is laid out on a computer (the wide layout): the sidebar and its navigator, the pane on the right, adding things, and how menus and windows behave. Settled with Sean on 2026-12-27 from a clickable mockup of CalMind, and built there first. Phone layouts are not covered here. The text sizes below hold in every app at once. The rest of the layout reaches another app when Sean asks for it there.
 
 ## Sidebar
 
@@ -39,14 +39,19 @@ Building one:
 
 ## Text sizes on a computer
 
+One set of sizes for the sidebar of every app (Sean, 2026-12-29: MindSuite shows the apps side by side, so any difference is seen at once).
+
 | Text | Size |
 | --- | --- |
-| Section buttons in the sidebar, navigator headings | 17 |
-| Counts and days at the right edge of a sidebar or navigator row | 14 |
-| Navigator rows under a heading | 16, regular weight |
+| The app's name at the top | 18 |
+| A sidebar row: a section of the app, a folder, an account, a date; a navigator heading | 17 |
+| A row under another row: a section under its folder, an item in the navigator | 16, regular weight |
+| Counts, amounts and days at the edge of a row, small gray headings, the search field, a sidebar's buttons | 14 |
 | Folder, section and item in a list | [lists.md](lists.md): 19, 18 and 17, or 16 in CalMind |
 
-Sidebar text was 14 and read as too small beside 17 px lists. A navigator row is the size of a list item, so an event in the navigator and a reminder in the list read as the same kind of thing.
+- The sizes live in one shared file (MindSuite: `sidebartext.ts`), never typed into an app. A size changes there, for all of them.
+- When a shared look changes in one app, change it in every app that has it, in the same work. Never add an option that only one app turns on. If an app has to wait, tell Sean which one and why.
+- Sidebar text was 14 and read as too small beside 17 px lists. A navigator row is the size of a list item, so an event in the navigator and a reminder in the list read as the same kind of thing.
 
 ## Pane on the right
 
