@@ -41,6 +41,6 @@ python3 tools/todo list <Repo>                   # TaskMind tickets (read; add/d
 python3 tools/taskmind tasks [Project]           # TaskMind projects/tasks: setup, add, done, status, comment (only when Sean asks)
 ```
 
-On macOS, run `space-build.py -- <command> [args...]` from a checkout on the build volume: the image on SPACE at the shared server, a local one elsewhere, attached at `~/Library/Developer/ClaudeDev`. It checks the backing image and cache paths, sets temporary and cache directories for that command and disables the persistent Gradle daemon. The project’s build lane still takes its usual lock.
+On macOS, run `space-build.py -- <command> [args...]` from a checkout on the build volume: the image on SPACE at the shared server, a local one elsewhere, attached at `~/Library/Developer/ClaudeDev`. It checks the backing image and cache paths, sets the temporary directory for that command, and its cache directories except on SPACE, and disables the persistent Gradle daemon. The project’s build lane still takes its usual lock.
 
 `tools/todo` reads `TODO_TOKEN` or `~/.config/seancheren/todo-token`. `tools/taskmind` reads `TASKMIND_AGENT_TOKEN` or `~/.config/seancheren/taskmind-agent-token` and acts as Sean through the board's own permission checks; `tools/taskmind --help` lists the commands and the outline format `setup` takes. `python3 -B tools/check.py` must pass before a push.

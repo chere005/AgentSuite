@@ -13,6 +13,7 @@ AREAS = [
     (Path.home() / "Library/Developer", "ClaudeDev.sparsebundle", Path.home() / "Library/Developer/ClaudeDev"),
 ]
 DRIVE, IMAGE, BUILD = AREAS[0]
+SHARED = "Builds.sparsebundle"  # on SPACE: too slow for caches of small files, so those stay where the caller has them
 DIRECTORIES = {
     "GRADLE_USER_HOME": "caches/gradle",
     "npm_config_cache": "caches/npm",
@@ -60,6 +61,8 @@ def session_environment():
         raise ValueError(f"start the command in a worktree under {BUILD}")
     env = os.environ.copy()
     for key, name in DIRECTORIES.items():
+        if IMAGE == SHARED and key != "TMPDIR":
+            continue
         path = BUILD / name
         path.mkdir(mode=0o700, parents=True, exist_ok=True)
         env[key] = str(path)

@@ -130,6 +130,20 @@ class SpaceBuildTests(unittest.TestCase):
             expected[key] = str(self.build / name)
         self.execute.assert_called_once_with("npm", command, expected)
 
+    def test_the_shared_image_leaves_the_callers_caches_alone(self):
+        shared = self.drive / space.SHARED
+        shared.mkdir()
+        self.areas[:] = [(self.drive, space.SHARED, self.build)]
+        self.attachment["image-path"] = str(shared)
+        inherited = {"GRADLE_USER_HOME": "/own/gradle", "TMPDIR": "/own/tmp"}
+        with patch.dict(os.environ, inherited, clear=True):
+            self.assertEqual(space.main(["--", "npm", "ci"]), 0)
+        env = self.execute.call_args.args[2]
+        self.assertEqual(env["GRADLE_USER_HOME"], "/own/gradle")
+        self.assertEqual(env["TMPDIR"], str(self.build / "tmp"))
+        self.assertNotIn("npm_config_cache", env)
+        self.assertFalse((self.build / "caches").exists())
+
     def test_requires_explicit_command_separator(self):
         for args in ([], ["--"], ["build"], ["--check", "--", "build"]):
             self.assertEqual(space.main(args), 2)
