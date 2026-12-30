@@ -15,9 +15,10 @@ spec.loader.exec_module(space)
 
 
 class AreaTests(unittest.TestCase):
-    def test_only_the_local_image(self):
+    def test_space_first_then_the_local_image(self):
         build = Path.home() / "Library/Developer/ClaudeDev"
         self.assertEqual(space.AREAS, [
+            (Path("/Volumes/SPACE/build-assets"), "Builds.sparsebundle", build),
             (Path.home() / "Library/Developer", "ClaudeDev.sparsebundle", build),
         ])
 
@@ -82,6 +83,18 @@ class SpaceBuildTests(unittest.TestCase):
             self.rejected()
         with patch.dict(self.entity, {"mount-point": str(self.root)}):
             self.rejected()
+
+    def test_falls_back_to_the_second_image_on_the_same_mount_point(self):
+        shared = self.root / "SPACE"
+        self.areas.insert(0, (shared, "Builds.sparsebundle", self.build))
+        self.assertEqual(space.main(["--check"]), 0)
+        self.assertEqual(space.DRIVE / space.IMAGE, self.image)
+        (shared / "Builds.sparsebundle").mkdir(parents=True)
+        self.assertEqual(space.main(["--check"]), 0)
+        self.assertEqual(space.DRIVE / space.IMAGE, self.image)
+        self.attachment["image-path"] = str(shared / "Builds.sparsebundle")
+        self.assertEqual(space.main(["--check"]), 0)
+        self.assertEqual(space.DRIVE / space.IMAGE, shared / "Builds.sparsebundle")
 
     def test_command_rejects_a_sibling_with_the_same_prefix(self):
         outside = self.root / "ClaudeDev copy"

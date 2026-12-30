@@ -36,11 +36,11 @@ python3 tools/check-palette.py <app>            # palette/palette.json: format, 
 node tools/round-check/web.mjs <url>             # rounded corners measured at every display scale (rounded.md; measure.mjs for screenshots, godot/ for Godot)
 tools/quiet-time.sh run <name> -- <command>         # a timing test in quiet time: other heavy work pauses, exit 77 = skipped, machine too busy
 python3 tools/check-quiet-copies.py               # the projects' copies of quiet-time.sh and .cjs match (--write <repo> updates)
-python3 tools/space-build.py --check             # verify the macOS local build image
+python3 tools/space-build.py --check             # verify the macOS build image
 python3 tools/todo list <Repo>                   # TaskMind tickets (read; add/done only when Sean asks for that ticket change)
 python3 tools/taskmind tasks [Project]           # TaskMind projects/tasks: setup, add, done, status, comment (only when Sean asks)
 ```
 
-On macOS, run `space-build.py -- <command> [args...]` from a checkout on the build volume: the local image, attached at `~/Library/Developer/ClaudeDev`. It checks the backing image and cache paths, sets temporary and cache directories for that command and disables the persistent Gradle daemon. The project’s build lane still takes its usual lock.
+On macOS, run `space-build.py -- <command> [args...]` from a checkout on the build volume: the image on SPACE at the shared server, a local one elsewhere, attached at `~/Library/Developer/ClaudeDev`. It checks the backing image and cache paths, sets temporary and cache directories for that command and disables the persistent Gradle daemon. The project’s build lane still takes its usual lock.
 
 `tools/todo` reads `TODO_TOKEN` or `~/.config/seancheren/todo-token`. `tools/taskmind` reads `TASKMIND_AGENT_TOKEN` or `~/.config/seancheren/taskmind-agent-token` and acts as Sean through the board's own permission checks; `tools/taskmind --help` lists the commands and the outline format `setup` takes. `python3 -B tools/check.py` must pass before a push.
