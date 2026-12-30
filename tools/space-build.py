@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check Claude's local build image or run a command from a worktree inside it."""
+"""Check the build image (on SPACE at the shared server, local elsewhere) or run a command from a worktree inside it."""
 
 import os
 from pathlib import Path
@@ -9,6 +9,7 @@ import sys
 
 # (folder, image in it, mount point of its APFS volume), in order of preference.
 AREAS = [
+    (Path("/Volumes/SPACE/build-assets"), "Builds.sparsebundle", Path.home() / "Library/Developer/ClaudeDev"),
     (Path.home() / "Library/Developer", "ClaudeDev.sparsebundle", Path.home() / "Library/Developer/ClaudeDev"),
 ]
 DRIVE, IMAGE, BUILD = AREAS[0]
