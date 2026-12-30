@@ -36,7 +36,8 @@ Folder, section and item step down by a size or two, so the order reads without 
 
 ## Circles and boxes
 
-- A circle that marks an item done or picked is as tall as the capital letters beside it: 11 for 16 px text, 12 for 17, 13 for 18, with a 2 px outline. It scales with the text setting.
+- A circle that marks an item done or picked is 16 across with a 2 px outline, on a computer and a phone alike, whatever the words beside it. It scales with the text setting.
+- That size is written once, in MindSuite's `packages/mind-core/src/checkcircle.json`, with the tick. Every app draws its circles from it, and a site page from a pinned copy. Never type a circle's size in an app or a test: an app decides only where the circle stands and how far its target reaches.
 - Its middle matches the middle of the capital letters, not the middle of the line box, which is about half a pixel lower. Measure it on the rendered page.
 - Level a circle with the capitals on each platform by its own measure: iOS sets them higher in the line than a browser does, so check in the simulator too.
 - A square tick box in a checklist is 15 beside 18 px text.
