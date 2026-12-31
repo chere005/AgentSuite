@@ -39,6 +39,7 @@ Shared baseline for Sean's repositories. A project's own `AGENTS.md` adds local 
 
 - **`dtp`** = deploy, tag, push. **`tdtp`** = test (full suite first), deploy, tag, push. Same meaning in every repo, worktree and agent; never ask what they mean.
 - Either one authorizes that project's whole release: commits, merges, version bump, deploy, tag, push, publication and install on Sean's machine. Not another project's release; never discard others' work.
+- **`++`** after a name (`draft++`, `version++`, `pass++`) = the next number in that series: if the last was Draft 2, `draft++` means Draft 3. Never a literal name: name and rename nothing with `++`. Unknown current number: find it in the files, folders, tags or notes first; only then ask, once.
 - Ship the requested changes together in one lane run per project when Sean authorizes a release.
 - Run the full suite once on the completed batch when the release request or project preflight requires it.
 - A release is complete when the updated app is installed on Sean's machine. If a step is blocked, finish the rest and name the failed step.
