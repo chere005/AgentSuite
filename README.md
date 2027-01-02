@@ -2,7 +2,7 @@
 
 The shared `AGENTS.md`, skills and tools for Sean's repos. A personal project built almost entirely with Claude Code. [Copying and third-party notices](NOTICE.md)
 
-- [AGENTS.md](AGENTS.md): the working agreements every project loads.
+- [AGENTS.md](AGENTS.md): the working agreements every project loads. It also loads `AgentSuitePrivate/AGENTS.md` when that private repository is checked out beside this one; without it, nothing changes.
 - [ci.md](ci.md): the quiet-CI contract for GitHub Actions.
 - [palettes.md](palettes.md): the light/dark colour palette every app keeps, and how it is checked.
 - [lists.md](lists.md): how pages of folders, sections and items are laid out, in indents, text sizes and circles.
@@ -37,10 +37,10 @@ node tools/round-check/web.mjs <url>             # rounded corners measured at e
 tools/quiet-time.sh run <name> -- <command>         # a timing test in quiet time: other heavy work pauses, exit 77 = skipped, machine too busy
 python3 tools/check-quiet-copies.py               # the projects' copies of quiet-time.sh and .cjs match (--write <repo> updates)
 python3 tools/space-build.py --check             # verify the macOS build image
-python3 tools/todo list <Repo>                   # TaskMind tickets (read; add/done only when Sean asks for that ticket change)
-python3 tools/taskmind tasks [Project]           # TaskMind projects/tasks: setup, add, done, status, comment (only when Sean asks)
+python3 tools/todo list <Repo>                   # TaskMind tickets (read; add/done only when asked for that ticket change)
+python3 tools/taskmind tasks [Project]           # TaskMind projects/tasks: setup, add, done, status, comment (only when asked)
 ```
 
-On macOS, run `space-build.py -- <command> [args...]` from a checkout on the build volume: the image on SPACE at the shared server, a local one elsewhere, attached at `~/Library/Developer/ClaudeDev`. It checks the backing image and cache paths, sets the temporary directory for that command, and its cache directories except on SPACE, and disables the persistent Gradle daemon. The project’s build lane still takes its usual lock.
+On macOS, run `space-build.py -- <command> [args...]` from a checkout on the build volume, a disk image attached at `~/Library/Developer/ClaudeDev`. It checks the backing image and cache paths, sets the temporary directory for that command, and its cache directories unless the image is on a shared drive, and disables the persistent Gradle daemon. The project’s build lane still takes its usual lock.
 
-`tools/todo` reads `TODO_TOKEN` or `~/.config/seancheren/todo-token`. `tools/taskmind` reads `TASKMIND_AGENT_TOKEN` or `~/.config/seancheren/taskmind-agent-token` and acts as Sean through the board's own permission checks; `tools/taskmind --help` lists the commands and the outline format `setup` takes. `python3 -B tools/check.py` must pass before a push.
+`tools/todo` reads `TODO_TOKEN` and `tools/taskmind` reads `TASKMIND_AGENT_TOKEN`, each with a token file as the fallback; `tools/taskmind` acts as the token's owner through the board's own permission checks, and `tools/taskmind --help` lists the commands and the outline format `setup` takes. `python3 -B tools/check.py` must pass before a push.

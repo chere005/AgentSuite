@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Work in TaskMind (seancheren.com/taskmind) as Sean's agent: projects, tasks, subtasks, comments, status.
+"""Work in TaskMind (seancheren.com/taskmind) as your agent: projects, tasks, subtasks, comments, status.
 
   taskmind projects                               every visible project: id and path
   taskmind tasks [PROJECT] [-s open|all|STATUS] [-q TEXT] [--mine]

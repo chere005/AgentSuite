@@ -6,7 +6,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 
-from agent_baseline import claude_reference, referenced, shared_baseline
+from agent_baseline import PRIVATE, claude_reference, referenced, shared_baseline
 
 EXCLUDED = {".git", "node_modules", "dist", "build", "vendor", "__pycache__", ".next", ".codex", ".claude", "vendor-sources"}
 
@@ -25,7 +25,9 @@ def instruction_files(root, baseline):
             path = Path(directory) / "AGENTS.md"
             if not path.is_symlink() and path.resolve() != baseline.resolve():
                 found.add(path)
-    return sorted(found)
+    # The baseline imports its private companion, so the companion never gets a reference back.
+    private = (baseline.parent.parent / PRIVATE).resolve()
+    return sorted(path for path in found if not path.resolve().is_relative_to(private))
 
 
 def check(root, baseline, write=False):

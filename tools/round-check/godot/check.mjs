@@ -6,7 +6,7 @@
 //   node check.mjs [--out crops-dir] [--ignore ignore.json] shots-dir
 //
 // ignore.json is [{ "match": "text in the box name", "reason": "why this is not a defect" }]; an
-// entry needs a reason that would satisfy Sean. A <label>.lint file (round_check.gd writes one
+// entry needs a reason that would satisfy the owner. A <label>.lint file (round_check.gd writes one
 // when a style box breaks a rule that needs no pixels) fails the run too.
 //
 // Some of the meter's limits are set per box here, for what it misreads on Godot renders (measured:

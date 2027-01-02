@@ -1,6 +1,6 @@
 # Rounded corners
 
-Sean has sent back pixelated rounded corners many times. No UI work is done, and no review passes, until every rounded corner is smooth at every display scale and window size. This is checked by a tool, not by eye alone.
+Pixelated rounded corners have been sent back many times. No UI work is done, and no review passes, until every rounded corner is smooth at every display scale and window size. This is checked by a tool, not by eye alone.
 
 ## What goes wrong
 
@@ -46,7 +46,7 @@ node tools/round-check/measure.mjs shot.png boxes.json                          
 - `measure.mjs` takes a screenshot and a list of the rounded boxes in it, for stacks that draw their own UI. The app writes both from a test run at each scale.
 - A failure names the box, the scale and the corner, and saves an enlarged crop to look at.
 - Each project with a UI runs the check in its preflight, over scenes that show every kind of rounded control in each state (plain, selected, focused, disabled; dark and light). A new control is added to the scenes in the same change.
-- An entry in a config's `ignore` list needs a reason that would satisfy Sean.
+- An entry in a config's `ignore` list needs a reason that would satisfy the owner.
 
 ## In a UI pass or review
 

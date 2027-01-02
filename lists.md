@@ -1,6 +1,6 @@
 # List layout
 
-How a page of folders, sections and items is laid out, in every app. Settled with Sean on 2026-12-23 from before and after mockups of the MindSuite list pages.
+How a page of folders, sections and items is laid out, in every app. Settled with the owner on 2026-12-23 from before and after mockups of the MindSuite list pages.
 
 ## Indents
 
@@ -30,7 +30,7 @@ Folder, section and item step down by a size or two, so the order reads without 
 | Computer, CalMind | 19 | 18 | 16 |
 | Phone | 20 | 19 | 18 |
 
-- CalMind's computer layout sets items at 16 (Sean, 2026-12-27: at 17 its rows read as too big). Its phone layout and the other apps keep the sizes above.
+- CalMind's computer layout sets items at 16 (the owner, 2026-12-27: at 17 its rows read as too big). Its phone layout and the other apps keep the sizes above.
 - Folder and section names are semibold; item names are regular weight.
 - A sidebar and its navigator follow [wide.md](wide.md). Other side panels and dense lists may use smaller text, but a heading is still never smaller than its items unless it is a quiet gray label.
 

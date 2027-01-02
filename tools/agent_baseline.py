@@ -11,6 +11,7 @@ CODEX_BEGIN = "<!-- AgentSuite:codex-mirror:begin -->"
 CODEX_END = "<!-- AgentSuite:codex-mirror:end -->"
 DEFAULT_BASELINE = Path.home() / "GIT/AgentSuite/AGENTS.md"
 DEFAULT_IMPORT = "~/GIT/AgentSuite/AGENTS.md"
+PRIVATE = "AgentSuitePrivate"  # the owner's private rules, loaded by the baseline when checked out beside it
 LEGACY_CODEX_NOTICE = f"\n\nMirror of the shared baseline ({DEFAULT_IMPORT}); when one changes, update both.\n"
 
 
@@ -108,7 +109,8 @@ def claude_reference(text, directory, baseline):
 
 def codex_rules(rules, suite_path):
     return rules.replace("[quiet CI contract](ci.md)", f"quiet CI contract in `{suite_path}/ci.md`").replace(
-        "`tools/todo`", f"`{suite_path}/tools/todo`")
+        "`tools/todo`", f"`{suite_path}/tools/todo`").replace(
+        f"../{PRIVATE}/", f"{suite_path.rpartition('/')[0]}/{PRIVATE}/")
 
 
 def codex_mirror(text, baseline):

@@ -1,6 +1,6 @@
 # Computer layout
 
-How an app is laid out on a computer (the wide layout): the sidebar and its navigator, the pane on the right, adding things, and how menus and windows behave. Settled with Sean on 2026-12-27 from a clickable mockup of CalMind, and built there first. Phone layouts are not covered here. The text sizes below hold in every app at once. The rest of the layout reaches another app when Sean asks for it there.
+How an app is laid out on a computer (the wide layout): the sidebar and its navigator, the pane on the right, adding things, and how menus and windows behave. Settled with the owner on 2026-12-27 from a clickable mockup of CalMind, and built there first. Phone layouts are not covered here. The text sizes below hold in every app at once. The rest of the layout reaches another app when the owner asks for it there.
 
 ## Sidebar
 
@@ -39,7 +39,7 @@ Building one:
 
 ## Text sizes on a computer
 
-One set of sizes for the sidebar of every app (Sean, 2026-12-29: MindSuite shows the apps side by side, so any difference is seen at once).
+One set of sizes for the sidebar of every app (the owner, 2026-12-29: MindSuite shows the apps side by side, so any difference is seen at once).
 
 | Text | Size |
 | --- | --- |
@@ -50,7 +50,7 @@ One set of sizes for the sidebar of every app (Sean, 2026-12-29: MindSuite shows
 | Folder, section and item in a list | [lists.md](lists.md): 19, 18 and 17, or 16 in CalMind |
 
 - The sizes live in one shared file (MindSuite: `sidebartext.ts`), never typed into an app. A size changes there, for all of them.
-- When a shared look changes in one app, change it in every app that has it, in the same work. Never add an option that only one app turns on. If an app has to wait, tell Sean which one and why.
+- When a shared look changes in one app, change it in every app that has it, in the same work. Never add an option that only one app turns on. If an app has to wait, tell the owner which one and why.
 - Sidebar text was 14 and read as too small beside 17 px lists. A navigator row is the size of a list item, so an event in the navigator and a reminder in the list read as the same kind of thing.
 
 ## Pane on the right
@@ -119,6 +119,6 @@ Building them with React Native:
 
 ## Mockups
 
-- A layout change is drawn first as a clickable mockup with made-up data, and Sean settles it there before app code changes.
+- A layout change is drawn first as a clickable mockup with made-up data, and the owner settles it there before app code changes.
 - The mockup is tested like a page: its click paths, the keyboard, a narrow window, and rounded outlines at each display scale.
-- What was settled is written down as a spec with Sean's words. When reading the code shows the app already does something, or that a file is shared with other apps, the spec is corrected and the difference is told to Sean.
+- What was settled is written down as a spec with the owner's words. When reading the code shows the app already does something, or that a file is shared with other apps, the spec is corrected and the difference is told to the owner.

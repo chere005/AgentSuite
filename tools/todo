@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Keep Sean's tickets in TaskMind current (seancheren.com/taskmind).
+"""Keep the owner's tickets in TaskMind current (seancheren.com/taskmind).
 
   todo list [REPO]                              open tickets (all, or one repo's), with their numbers
   todo add REPO KIND "TITLE" [-n NOTES] [-p high|normal|low]
@@ -11,8 +11,8 @@
                                                update an existing ticket's lifecycle directly
 
 Lifecycle columns are To do, In Progress, On Hold, Deferred and Done. New work and `done` proposals still wait for approval;
-`status` requires Sean's explicit approval for direct changes in the current task. Keep todos outcome-level; put technical notes in ~/GIT/dev-notes. Deferred is the owner's:
-long-term parked work that only Sean moves in or out of, so `status` never sets it and is refused on a ticket that is
+`status` requires the owner's explicit approval for direct changes in the current task. Keep todos outcome-level; put technical notes in the private notes. Deferred is the owner's:
+long-term parked work that only the owner moves in or out of, so `status` never sets it and is refused on a ticket that is
 deferred (leave it alone; `--expect deferred` asserts it). `list` shows it as [Deferred].
 
 The token is read from $TODO_TOKEN or ~/.config/seancheren/todo-token; $TODO_API overrides the endpoint.
@@ -148,7 +148,7 @@ def main() -> None:
     res = results[0]
     if res.startswith("!"):
         sys.exit("todo: refused: " + res[1:])
-    print("queued for Sean's approval" if r.get("queued") else "nothing to do: already queued, on the board, or done")
+    print("queued for the owner's approval" if r.get("queued") else "nothing to do: already queued, on the board, or done")
 
 
 if __name__ == "__main__":
