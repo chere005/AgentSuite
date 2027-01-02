@@ -92,6 +92,27 @@ class BaselineTests(unittest.TestCase):
                 if path not in [baseline, root / "AGENTS.md"]:
                     self.assertEqual(path.read_text(), "Upstream instructions\n")
 
+    def test_leaves_the_private_companion_alone(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            baseline = root / "AgentSuite/AGENTS.md"
+            private = root / "AgentSuitePrivate/AGENTS.md"
+            for path in (baseline, private):
+                path.parent.mkdir()
+                path.write_text("Rules\n")
+            paths, _ = CHECKER.check(root, baseline, write=True)
+            self.assertNotIn(private, paths)
+            self.assertEqual(CHECKER.check(private.parent, baseline, write=True), ([], []))
+            self.assertEqual(private.read_text(), "Rules\n")
+
+    def test_the_baseline_loads_the_private_companion_once_and_the_codex_mirror_names_its_full_path(self):
+        baseline = TOOLS.parent / "AGENTS.md"
+        rules = baseline.read_text(encoding="utf-8")
+        self.assertEqual(rules.splitlines().count("@../AgentSuitePrivate/AGENTS.md"), 1)
+        mirror = agent_baseline.codex_rules(rules, "/home/me/AgentSuite")
+        self.assertIn("`/home/me/AgentSuitePrivate/AGENTS.md`", mirror)
+        self.assertNotIn("../AgentSuitePrivate", mirror)
+
     def test_rejects_broken_managed_markers(self):
         for text in [BEGIN, END, END + BEGIN, LEGACY_BEGIN, BEGIN + LEGACY_BEGIN + END + LEGACY_END]:
             with self.subTest(text=text), self.assertRaises(ValueError):

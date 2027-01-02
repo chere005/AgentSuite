@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """List build output of projects nobody has touched in 24 hours. Read-only: it never deletes or moves.
 
-"purge" marks what can be rebuilt; "park" marks folders holding release files, to move to SPACE or V:.
+"purge" marks what can be rebuilt; "park" marks folders holding release files, to move to shared storage.
 A checkout that a service starts from, and a folder a running program has files open in, are in use however
 old they are and are never listed: removing a live service's environment stops it at its next start.
 """
